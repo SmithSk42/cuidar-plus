@@ -32,24 +32,23 @@ const tabelasObrigatorias = [
 const colunasObrigatorias = {
   fisioterapeutas: ['id','nome','email','senha_hash','ativo'],
   pacientes: ['id','fisioterapeuta_id','nome','data_nascimento','patologia_principal','status'],
-  rotinas: ['id','paciente_id','fisioterapeuta_id','titulo','data_inicio','data_fim','status','dias_semana'],
-  rotinas_itens: ['id','rotina_id','exercicio_id','series','repeticoes','dias_semana'],
+  rotinas: ['id','paciente_id','fisioterapeuta_id','titulo','data_inicio','data_fim','status','dias_semana','substituida_por'],
+  rotinas_itens: ['id','rotina_id','exercicio_id','series','repeticoes','dias_semana','duracao_minutos'],
   exercicios: ['id','nome','descricao','categoria'],
   medicamentos: ['id','nome','apresentacao'],
   medicamentos_pacientes: ['id','paciente_id','medicamento_id','registrado_por_fisioterapeuta_id','prescritor_nome','referencia_prescricao','orientacao_prescrita','dose_informada','via_administracao','frequencia_texto','data_inicio','data_fim','status'],
   rotinas_medicamentos: ['rotina_id','medicamento_paciente_id','paciente_id'],
   horarios_medicamentos: ['id','medicamento_paciente_id','horario','dias_semana','ativo'],
   registros_medicamentos: ['id','horario_id','data_programada','situacao','usuario_domiciliar_id'],
-  usuarios_domiciliares: ['id','email','senha_hash','ativo'],
+  usuarios_domiciliares: ['id','email','senha_hash','ativo','modo'],
   vinculos_cuidado: ['usuario_id','paciente_id','status','pode_registrar','pode_ver_medicamentos'],
-  convites_cuidado: ['id','token_hash','usado_em','expira_em'],
+  convites_cuidado: ['id','token_hash','usado_em','expira_em','token_cifrado','revogado_em','modo'],
   checkins: ['id','paciente_id','rotina_id','data_registro','nivel_dor','registrado_por_usuario_id'],
-  checkins_itens: ['checkin_id','rotina_item_id','resultado'],
   ocorrencias: ['id','paciente_id','usuario_domiciliar_id','tipo','intensidade_dor','status'],
   correcoes_checkins: ['id','checkin_id','usuario_domiciliar_id','motivo','dados_anteriores','dados_novos','criado_em'],
   correcoes_medicamentos: ['id','registro_medicamento_id','usuario_domiciliar_id','motivo','situacao_anterior','situacao_nova','criado_em'],
-  checkins_itens: ['checkin_id','rotina_item_id','rotina_id','concluido'],
-  alertas: ['id','paciente_id','fisioterapeuta_id','nivel_urgencia','status'],
+  checkins_itens: ['checkin_id','rotina_item_id','rotina_id','concluido','resultado'],
+  alertas: ['id','paciente_id','fisioterapeuta_id','nivel_urgencia','status','checkin_id'],
   agendamentos: ['id','paciente_id','fisioterapeuta_id','data_hora_inicio'],
 };
 
@@ -71,7 +70,7 @@ async function verificarEstrutura(banco) {
   if (ausentes.length || colunasAusentes.length) {
     throw new Error(`Banco incompatível com a API. Tabelas ausentes: ${ausentes.join(', ')||'nenhuma'}. `+
       `Colunas ausentes: ${colunasAusentes.join(', ')||'nenhuma'}. `+
-      `Se o banco ja existe, execute a migracao apropriada em database/migracao_portal_mobile.sql com backup.`);
+      `Se o banco ja existe, execute as migrações necessárias (incluindo database/migracao_atualizacao.sql) com backup.`);
   }
   const [v] = await banco.query(`SELECT TABLE_NAME FROM information_schema.VIEWS
     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('vw_dashboard_pacientes','vw_resumo_medicamentos')`);

@@ -23,16 +23,18 @@ function prepararSessaoDomiciliar(usuario, vinculos) {
   const dadosUsuario = {
     id: usuario.id,
     nome: usuario.nome,
-    email: usuario.email,
+    email: usuario.modo==='Dispositivo'?null:usuario.email,
+    modo: usuario.modo||'Conta',
     perfil: 'domiciliar'
   };
   const token = jwt.sign({
     id: usuario.id,
-    email: usuario.email,
+    email: usuario.modo==='Dispositivo'?null:usuario.email,
+    modo: usuario.modo||'Conta',
     perfil: 'domiciliar',
     papel: principal?.papel || null,
     paciente_id: principal?.paciente_id || null
-  }, process.env.SEGREDO_JWT, { algorithm: 'HS256', expiresIn: '12h' });
+  }, process.env.SEGREDO_JWT, { algorithm: 'HS256', expiresIn: usuario.modo==='Dispositivo'?'90d':'30d' });
   return { token, usuario: dadosUsuario, vinculos };
 }
 

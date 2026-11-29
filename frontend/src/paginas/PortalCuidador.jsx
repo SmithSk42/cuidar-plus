@@ -4,15 +4,20 @@ import {apiRequest} from '../servicos/api.js';
 import './portal-cuidador.css';
 import Ativacao from './Ativacao.jsx';
 import LoginDomiciliar from './LoginDomiciliar.jsx';
+import {useAtualizacaoVisivel} from '../servicos/useAtualizacaoVisivel.js';
+import InstalarAplicativo from '../componentes/InstalarAplicativo.jsx';
 import { useSessaoDomiciliar } from '../contextos/useSessaoDomiciliar.js';
 
 const SIT=['Realizado','Parcial','Nao_Realizado'];
 const rotuloSituacao={Realizado:'Realizado',Parcial:'Parcialmente',Nao_Realizado:'Não realizado',Administrado:'Administrado',Nao_Administrado:'Não administrado',Adiado:'Adiado'};
 const tiposOcorrencia=[{id:'Dor',icone:'ecg_heart',texto:'Dor ou desconforto'},{id:'Queda',icone:'personal_injury',texto:'Queda'},{id:'Exercicio',icone:'exercise',texto:'Dificuldade com exercício'},{id:'Medicamento',icone:'medication',texto:'Problema com medicamento'},{id:'Outro',icone:'more_horiz',texto:'Outro problema'}];
-const obterConvite=()=>{const p=new URLSearchParams(window.location.search);return p.get('codigo')||p.get('convite')||'';};
+const CHAVE_NAVEGACAO="cuidar_portal_tela";
+function lerNavegacao(){try{const v=JSON.parse(sessionStorage.getItem(CHAVE_NAVEGACAO));return v&&["inicio","exercicios","medicamentos","historico","ocorrencia","checkin"].includes(v.tela)?v:null;}catch{return null;}}
+const obterConvite=()=>{const p=new URLSearchParams(window.location.search),h=new URLSearchParams(window.location.hash.slice(1));return h.get('convite')||p.get('codigo')||p.get('convite')||'';};
 function Icone({nome,className=''}){return <span className={`material-symbols-outlined ${className}`} aria-hidden="true">{nome}</span>;}
 function dataCurta(valor){if(!valor)return '—';const d=/^\d{4}-\d{2}-\d{2}$/.test(String(valor))?new Date(`${valor}T12:00:00`):new Date(valor);return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short'}).format(d);}
 function hora(valor){return valor?String(valor).slice(0,5):'—';}
+function LerOrientacao({texto}){if(!texto||typeof window==='undefined'||!('speechSynthesis' in window))return null;return <button className="pc-ouvir" type="button" onClick={()=>{const voz=window.speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('pt'));if(!voz){window.alert('A voz em português não está disponível neste aparelho.');return;}window.speechSynthesis.cancel();const fala=new SpeechSynthesisUtterance(texto);fala.voice=voz;fala.lang=voz.lang;fala.rate=.9;window.speechSynthesis.speak(fala);}}>Ouvir orientação</button>;}
 function CampoDor({valor,aoAlterar}){return <fieldset className="pc-escala-dor"><legend>Nível de dor (0 a 10)</legend><div className="pc-escala-botoes">{Array.from({length:11},(_,n)=><button key={n} type="button" className={valor===n?'ativo':''} onClick={()=>aoAlterar(n)} aria-pressed={valor===n}>{n}</button>)}</div><div className="pc-extremos"><span>Sem dor</span><span>Dor muito intensa</span></div></fieldset>;}
 function OpcoesExercicio({valor,aoAlterar,disabled}){return <div className="pc-tres-opcoes" role="group" aria-label="Resultado do exercício">{SIT.map(v=><button type="button" key={v} disabled={disabled} aria-pressed={valor===v} className={valor===v?'selecionado':''} onClick={()=>aoAlterar(v)}><Icone nome={v==='Realizado'?'check_circle':v==='Parcial'?'remove_circle':'cancel'}/>{rotuloSituacao[v]}</button>)}</div>;}
 function ModalMobile({titulo,filhos,fechar}){return <div className="pc-modal-fundo" onMouseDown={e=>{if(e.target===e.currentTarget)fechar();}}><section className="pc-modal" role="dialog" aria-modal="true" aria-label={titulo}><header><h2>{titulo}</h2><button type="button" className="pc-icone-botao" onClick={fechar} aria-label="Fechar"><Icone nome="close"/></button></header>{filhos}</section></div>;}
@@ -21,12 +26,13 @@ function EstadoVazio({icone,titulo,descricao}){return <div className="pc-vazio">
 export default function PortalCuidador(){
   const {sessao,estadoSessao,erroRestauracao,iniciarSessao,encerrarSessao,tentarNovamente}=useSessaoDomiciliar();
   const [convite,setConvite]=useState(obterConvite);
+  const [estadoConvite,setEstadoConvite]=useState(null);
   const [email,setEmail]=useState(''),[senha,setSenha]=useState('');
   const [telaAcesso,setTelaAcesso]=useState(obterConvite()?'ativar':'entrar');
-  const [tela,setTela]=useState('inicio');
-  const [pacientes,setPacientes]=useState([]),[pacienteId,setPacienteId]=useState(null),[rotinas,setRotinas]=useState([]);
+  const [tela,setTela]=useState(()=>lerNavegacao()?.tela||'inicio');
+  const [pacientes,setPacientes]=useState([]),[pacienteId,setPacienteId]=useState(()=>lerNavegacao()?.pacienteId||null),[rotinas,setRotinas]=useState([]);
   const [historico,setHistorico]=useState(null),[carregandoHistorico,setCarregandoHistorico]=useState(false);
-  const [rotinaId,setRotinaId]=useState(null);
+  const [rotinaId,setRotinaId]=useState(()=>lerNavegacao()?.rotinaId||null);
   const [marcacoes,setMarcacoes]=useState({});
   const [dor,setDor]=useState(null),[observacoes,setObservacoes]=useState('');
   const [tipoOcorrencia,setTipoOcorrencia]=useState('Dor'),[descricaoOcorrencia,setDescricaoOcorrencia]=useState(''),[dorOcorrencia,setDorOcorrencia]=useState(null);
@@ -34,12 +40,12 @@ export default function PortalCuidador(){
   const [motivoCorrecao,setMotivoCorrecao]=useState(''),[formCorrecao,setFormCorrecao]=useState(null);
   const [carregando,setCarregando]=useState(false),[iniciando,setIniciando]=useState(Boolean(sessao?.token)),[erro,setErro]=useState(null),[mensagem,setMensagem]=useState('');
 
-  useEffect(()=>{if(convite)window.history.replaceState({},document.title,'/cuidado');},[convite]);
-  const carregar=useCallback(async(token)=>{
+  useEffect(()=>{if(!/^[a-f0-9]{64}$/i.test(convite))return;let ativo=true;apiRequest('/api/cuidado/convite-status',{method:'POST',body:{codigo_convite:convite}}).then(d=>{if(!ativo)return;setEstadoConvite({...d,codigo:convite});if(d.status==='Expirado'||d.status==='Revogado'){setErro({message:'Este convite não está mais válido. Peça à equipe um novo convite.'});}if(d.status==='Utilizado'){window.history.replaceState({},document.title,'/cuidado');setConvite('');setTelaAcesso('entrar');if(!sessao?.token&&d.modo==='Dispositivo')setErro({message:'Este convite já foi ativado. Se perdeu o acesso, peça à equipe um novo convite.'});}}).catch(e=>{if(ativo)setErro({message:e.message});});return()=>{ativo=false;};},[convite,sessao?.token]);
+  const carregar=useCallback(async(token,ativo=()=>true)=>{
     const [lista,dia]=await Promise.all([
       apiRequest('/api/cuidado/pacientes',{token}),apiRequest('/api/cuidado/meu-dia',{token})
     ]);
-    setPacientes(lista.pacientes||[]);setRotinas(dia.rotinas||[]);
+    if(!ativo())return;setPacientes(lista.pacientes||[]);setRotinas(dia.rotinas||[]);
     setPacienteId(anterior=>(lista.pacientes||[]).some(p=>Number(p.id)===Number(anterior))?anterior:(lista.pacientes?.[0]?.id??null));
   },[]);
   const carregarHistorico=useCallback(async(token,id)=>{
@@ -51,15 +57,17 @@ export default function PortalCuidador(){
   useEffect(()=>{
     if(!sessao?.token){setIniciando(false);return;}
     let ativo=true;
-    (async()=>{try{await carregar(sessao.token);}catch(e){if(ativo){if(e.status===401){encerrarSessao();}setErro({message:e.message,codigo:e.codigo});}}finally{if(ativo)setIniciando(false);}})();
+    (async()=>{try{await carregar(sessao.token,()=>ativo);}catch(e){if(ativo){if(e.status===401){encerrarSessao();}setErro({message:e.message,codigo:e.codigo});}}finally{if(ativo)setIniciando(false);}})();
     return()=>{ativo=false;};
   },[sessao?.token,carregar]);
-  useEffect(()=>{setHistorico(null);setRotinaId(null);setMarcacoes({});setDor(null);setObservacoes('');},[pacienteId]);
+  useEffect(()=>{setHistorico(null);setMarcacoes({});setDor(null);setObservacoes('');},[pacienteId]);
   useEffect(()=>{
     if(!sessao?.token||!pacienteId||tela!=='historico')return;
     carregarHistorico(sessao.token,pacienteId).catch(e=>setErro({message:e.message,codigo:e.codigo}));
   },[sessao?.token,pacienteId,tela,carregarHistorico]);
 
+  useAtualizacaoVisivel(async ativo=>{try{await carregar(sessao.token,ativo);}catch(e){if(e.status===401&&ativo())encerrarSessao();}},Boolean(sessao?.token)&&estadoSessao==='conectado'&&!carregando&&!medModal&&!correcao&&tela==='inicio',45000,[sessao?.token,tela]);
+  useEffect(()=>{if(estadoSessao==='conectado'){try{sessionStorage.setItem(CHAVE_NAVEGACAO,JSON.stringify({tela,pacienteId,rotinaId}));}catch{/* armazenamento desabilitado */}}},[estadoSessao,tela,pacienteId,rotinaId]);
   const paciente=pacientes.find(p=>Number(p.id)===Number(pacienteId));
   const suasRotinas=useMemo(()=>rotinas.filter(r=>Number(r.paciente_id)===Number(pacienteId)),[rotinas,pacienteId]);
   const rotina=suasRotinas.find(r=>Number(r.rotina_id)===Number(rotinaId))||suasRotinas[0];
@@ -78,10 +86,10 @@ export default function PortalCuidador(){
     setErro({message:e.message,codigo:e.codigo});
   }finally{setCarregando(false);}}
   function guardarSessao(d){iniciarSessao(d);setSenha('');setIniciando(true);setTela('inicio');}
-  function sair(){encerrarSessao();setIniciando(false);setPacientes([]);setPacienteId(null);setRotinas([]);setHistorico(null);setEmail('');setSenha('');setTelaAcesso('entrar');setTela('inicio');setMensagem('');setErro(null);}
+  function sair(){try{sessionStorage.removeItem(CHAVE_NAVEGACAO);}catch{}encerrarSessao();setIniciando(false);setPacientes([]);setPacienteId(null);setRotinas([]);setHistorico(null);setEmail('');setSenha('');setTelaAcesso('entrar');setTela('inicio');setMensagem('');setErro(null);}
   async function entrar(e){e.preventDefault();await executar(async()=>guardarSessao(await apiRequest('/api/cuidado/login',{method:'POST',body:{email,senha}})));}
-  async function ativar(e){e.preventDefault();await executar(async()=>{const r=await apiRequest('/api/cuidado/ativar',{method:'POST',body:{codigo_convite:convite,senha}});setConvite('');guardarSessao(r);});}
-  async function aceitar(e){e.preventDefault();await executar(async()=>{await apiRequest('/api/cuidado/aceitar-convite',{method:'POST',token:sessao.token,body:{codigo_convite:convite}});setConvite('');await carregar(sessao.token);},'Paciente vinculado com sucesso.');}
+  async function ativar(e){e.preventDefault();await executar(async()=>{const r=await apiRequest('/api/cuidado/ativar',{method:'POST',body:{codigo_convite:convite,senha,dispositivo:(estadoConvite?.codigo===convite&&estadoConvite?.modo==='Dispositivo')}});guardarSessao(r);window.history.replaceState({},document.title,'/cuidado');setConvite('');setEstadoConvite(null);});}
+  async function aceitar(e){e.preventDefault();await executar(async()=>{await apiRequest('/api/cuidado/aceitar-convite',{method:'POST',token:sessao.token,body:{codigo_convite:convite}});window.history.replaceState({},document.title,'/cuidado');setConvite('');setEstadoConvite(null);await carregar(sessao.token);},'Paciente vinculado com sucesso.');}
   function abrirTela(proxima){setErro(null);setMensagem('');setTela(proxima);window.scrollTo(0,0);}
   async function atualizar(){await carregar(sessao.token);}
   async function registrarMedicamento(){
@@ -138,13 +146,13 @@ export default function PortalCuidador(){
   if(estadoSessao==='verificando'||estadoSessao==='erro')return <div className="pc-app pc-login"><header className="pc-topo"><strong className="pc-marca">Cuidar+</strong></header><main className="pc-miolo"><section className="pc-card pc-login-card"><h1>Restaurando seu acesso</h1>{estadoSessao==='erro'?<><div role="alert" className="pc-erro">{erroRestauracao}</div><button className="pc-botao-principal" onClick={tentarNovamente}>Tentar novamente</button><button className="pc-botao-secundario" onClick={sair}>Entrar com outra conta</button></>:<p role="status">Verificando sua sessão...</p>}</section></main></div>;
 
   if(!sessao)return <div className="pc-app pc-login"><header className="pc-topo"><Link to="/cuidado" className="pc-marca"><span className="pc-marca-icone"><Icone nome="volunteer_activism"/></span><strong>Cuidar<span>+</span></strong></Link></header><main className="pc-miolo"><section className="pc-card pc-login-card"><span className="pc-eyebrow">PORTAL DE CUIDADOS</span><h1>{telaAcesso==='ativar'?'Ative seu acesso':'Que bom ter você aqui!'}</h1><p>Entre para acompanhar as atividades e registrar os cuidados do dia.</p>{telaAcesso==='ativar'
-    ? <Ativacao codigo={convite} aoAlterarCodigo={setConvite} senha={senha} aoAlterarSenha={setSenha}
+    ? (estadoConvite?.codigo===convite&&estadoConvite?.modo==='Dispositivo')&&estadoConvite.status==='Pendente'?<form className="pc-form" onSubmit={ativar}><p>Use seu celular pessoal. Você poderá voltar a este portal sem digitar senha.</p><button className="pc-botao-principal" disabled={carregando}>Autorizar este celular</button>{erro&&<p className="pc-erro" role="alert">{erro.message}</p>}<button className="pc-link" type="button" onClick={()=>setTelaAcesso('entrar')}>Já tenho acesso</button></form>:<Ativacao codigo={convite} aoAlterarCodigo={setConvite} senha={senha} aoAlterarSenha={setSenha}
         aoEnviar={ativar} carregando={carregando} erro={erro} aoIrParaLogin={()=>{if(erro?.codigo==='CONVITE_UTILIZADO')setConvite('');setErro(null);setTelaAcesso('entrar');}} />
     : <LoginDomiciliar email={email} aoAlterarEmail={setEmail} senha={senha} aoAlterarSenha={setSenha}
         aoEnviar={entrar} carregando={carregando} erro={erro} aoIrParaAtivacao={()=>{setErro(null);setTelaAcesso('ativar');}} />}
-    <p className="pc-nota">O acesso é individual e autorizado pela equipe de fisioterapia.</p><Link to="/dashboard" className="pc-link">Sou fisioterapeuta</Link></section></main></div>;
+    <p className="pc-nota">Se perdeu o acesso simplificado, peça um novo convite à equipe.</p><p className="pc-nota">O acesso é individual e autorizado pela equipe de fisioterapia.</p><Link to="/dashboard" className="pc-link">Sou fisioterapeuta</Link></section></main></div>;
 
-  return <div className="pc-app"><header className="pc-topo"><button type="button" onClick={()=>abrirTela('inicio')} className="pc-marca" aria-label="Voltar ao início"><span className="pc-marca-icone"><Icone nome="volunteer_activism"/></span><strong>Cuidar<span>+</span></strong></button><div className="pc-topo-acoes"><button type="button" className="pc-relato-atalho" onClick={()=>abrirTela('ocorrencia')}><Icone nome="report"/> Relatar</button><button className="pc-icone-botao" aria-label="Sair do portal" type="button" onClick={sair}><Icone nome="logout"/></button></div></header>
+  return <div className="pc-app"><header className="pc-topo"><button type="button" onClick={()=>abrirTela('inicio')} className="pc-marca" aria-label="Voltar ao início"><span className="pc-marca-icone"><Icone nome="volunteer_activism"/></span><strong>Cuidar<span>+</span></strong></button><div className="pc-topo-acoes"><button type="button" className="pc-relato-atalho" onClick={()=>abrirTela('ocorrencia')}><Icone nome="report"/> Relatar</button><button className="pc-icone-botao" aria-label="Sair do portal" type="button" onClick={()=>{if(window.confirm(sessao.usuario?.modo==='Dispositivo'?'Sair deste celular? Você precisará de um novo convite para entrar novamente.':'Deseja sair do Cuidar+?'))sair();}}><Icone nome="logout"/></button></div></header>
     <main className="pc-miolo">
       {iniciando&&<div className="pc-estado" role="status">Carregando informações…</div>}
       {erro&&<div className="pc-erro" role="alert"><Icone nome="error"/>{erro.message}</div>}
@@ -154,15 +162,16 @@ export default function PortalCuidador(){
           <h2>Você recebeu um novo convite</h2>
           <p>Seu acesso já está ativo. Aceite este convite para acompanhar o paciente com a mesma conta.</p>
           <form className="pc-form" onSubmit={aceitar}>
-            <button className="pc-botao-principal" disabled={carregando}>Aceitar convite</button>
+            {!(estadoConvite?.codigo===convite&&estadoConvite?.modo==='Dispositivo')&&<button className="pc-botao-principal" disabled={carregando}>Aceitar convite</button>}{(estadoConvite?.codigo===convite&&estadoConvite?.modo==='Dispositivo')&&<button type="button" className="pc-botao-principal" onClick={()=>{sair();setTelaAcesso('ativar');}}>Ativar neste celular (trocar acesso)</button>}
             <button type="button" className="pc-link" onClick={sair}>Entrar com outra conta</button>
-            <button type="button" className="pc-link" onClick={()=>setConvite('')}>Agora não</button>
+            <button type="button" className="pc-link" onClick={()=>{window.history.replaceState({},document.title,'/cuidado');setConvite('');setEstadoConvite(null);}}>Agora não</button>
           </form>
         </section>}
-        {pacientes.length>1&&<label className="pc-seletor">Paciente acompanhado<select value={pacienteId??''} onChange={e=>{setPacienteId(Number(e.target.value));abrirTela('inicio');}}>{pacientes.map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}
+        {pacientes.length>1&&<label className="pc-seletor">Paciente acompanhado<select value={pacienteId??''} onChange={e=>{setPacienteId(Number(e.target.value));setRotinaId(null);abrirTela('inicio');}}>{pacientes.map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}
         {!paciente?<section className="pc-card"><EstadoVazio icone="person_off" titulo="Nenhum paciente vinculado" descricao="Peça um convite à equipe para acompanhar um paciente."/><details className="pc-aceitar-convite"><summary>Tenho outro convite</summary><form onSubmit={aceitar} className="pc-form"><label>Código do convite<input value={convite} required onChange={e=>setConvite(e.target.value.trim())}/></label><button disabled={carregando} className="pc-botao-principal">Vincular paciente</button></form></details></section>:
         <>
           {tela==='inicio'&&<div className="pc-pagina">
+            <InstalarAplicativo/>
             <section className="pc-saudacao pc-card"><span className="pc-eyebrow">{hoje}</span><h1>Olá, {sessao.usuario.nome.split(' ')[0]}! <span>👋</span></h1><p>Acompanhando: <strong>{paciente.nome}</strong></p><span className="pc-saudacao-texto">Confira os cuidados programados para hoje.</span></section>
             <section className="pc-card pc-progresso"><div className="pc-progresso-cab"><span><Icone nome="monitoring"/> Registros de hoje</span><strong>{atividadesFeitas} de {totalAtividades}</strong></div><div className="pc-progresso-trilha" role="progressbar" aria-valuenow={atividadesFeitas} aria-valuemin={0} aria-valuemax={totalAtividades||1} aria-label="Atividades concluídas"><div style={{width:`${progresso}%`}}/></div><small>Contabiliza respostas registradas, não apenas atividades realizadas.</small></section>
             <div className="pc-acoes-principais"><button className="pc-acao-card" type="button" onClick={()=>abrirTela('medicamentos')}><span className="pc-acao-icone azul"><Icone nome="medication"/></span><span><strong>Medicamentos</strong><small>Veja os horários e confirme a administração.</small>{meds.length>0&&<em>{meds.filter(m=>!m.registro_situacao).length} pendente(s)</em>}</span><Icone nome="chevron_right"/></button>
@@ -179,7 +188,7 @@ export default function PortalCuidador(){
             <p className="pc-lembrete"><Icone nome="shield"/> Nunca altere a prescrição por conta própria.</p></>}
           {tela==='exercicios'&&<><div className="pc-titulo-tela"><span className="pc-icone-titulo"><Icone nome="fitness_center"/></span><h1>Exercícios de hoje</h1><p>Leia as orientações e marque como cada exercício foi realizado.</p></div>
             {suasRotinas.length>1&&<label className="pc-seletor">Rotina<select value={rotina?.rotina_id||''} onChange={e=>setRotinaId(Number(e.target.value))}>{suasRotinas.map(r=><option key={r.rotina_id} value={r.rotina_id}>{r.titulo}</option>)}</select></label>}
-            {itensDaRotina.length===0?<EstadoVazio icone="self_improvement" titulo="Sem exercícios hoje" descricao="Nenhum exercício foi programado para hoje."/>:itensDaRotina.map((i,numero)=><section key={i.rotina_item_id} className="pc-card pc-exercicio"><div className="pc-numero">Exercício {numero+1} de {itensDaRotina.length}</div><h2>{i.nome}</h2>{i.descricao&&<p>{i.descricao}</p>}<div className="pc-instrucao"><Icone nome="repeat"/><span>{i.series} série(s) × {i.repeticoes} repetição(ões)</span></div>{i.observacoes&&<p className="pc-orientacao"><Icone nome="info"/>{i.observacoes}</p>}{!checkinConcluido?<><strong className="pc-pergunta">Como foi esse exercício?</strong><OpcoesExercicio disabled={!podeRegistrar} valor={marcacaoRotina[i.rotina_item_id]} aoAlterar={v=>setMarcacoes(p=>({...p,[rotina.rotina_id]:{...p[rotina.rotina_id],[i.rotina_item_id]:v}}))}/></>:<div className="pc-status ok">Check-in de hoje já enviado</div>}</section>)}
+            {itensDaRotina.length===0?<EstadoVazio icone="self_improvement" titulo="Sem exercícios hoje" descricao="Nenhum exercício foi programado para hoje."/>:itensDaRotina.map((i,numero)=><section key={i.rotina_item_id} className="pc-card pc-exercicio"><div className="pc-numero">Exercício {numero+1} de {itensDaRotina.length}</div><h2>{i.nome}</h2>{i.descricao&&<p>{i.descricao}</p>}<div className="pc-instrucao"><Icone nome="repeat"/><span>{i.series} série(s) × {i.repeticoes} repetição(ões){i.duracao_minutos?` · ${i.duracao_minutos} min`:''}</span></div>{i.observacoes&&<p className="pc-orientacao"><Icone nome="info"/>{i.observacoes}</p>}<LerOrientacao texto={[i.nome, i.descricao, `${i.series} séries de ${i.repeticoes} repetições`,i.duracao_minutos?`Duração de ${i.duracao_minutos} minutos`:null,i.observacoes].filter(Boolean).join(". ")}/>{!checkinConcluido?<><strong className="pc-pergunta">Como foi esse exercício?</strong><OpcoesExercicio disabled={!podeRegistrar} valor={marcacaoRotina[i.rotina_item_id]} aoAlterar={v=>setMarcacoes(p=>({...p,[rotina.rotina_id]:{...p[rotina.rotina_id],[i.rotina_item_id]:v}}))}/></>:<div className="pc-status ok">Check-in de hoje já enviado</div>}</section>)}
             {!checkinConcluido&&itensDaRotina.length>0&&<><p className="pc-lembrete">As marcações serão salvas ao enviar o check-in.</p><button type="button" className="pc-botao-principal" onClick={()=>abrirTela('checkin')}>Continuar para o check-in <Icone nome="arrow_forward"/></button></>}</>}
           {tela==='checkin'&&<><div className="pc-titulo-tela"><span className="pc-icone-titulo"><Icone nome="fact_check"/></span><h1>Como o paciente está hoje?</h1><p>Preencha o check-in diário para informar a equipe.</p></div>
             {suasRotinas.length>1&&<label className="pc-seletor">Rotina<select value={rotina?.rotina_id||''} onChange={e=>setRotinaId(Number(e.target.value))}>{suasRotinas.map(r=><option key={r.rotina_id} value={r.rotina_id}>{r.titulo}</option>)}</select></label>}

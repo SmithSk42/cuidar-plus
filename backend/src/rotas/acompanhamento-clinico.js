@@ -26,18 +26,18 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     if (!pacientes.length) return res.status(404).json({ erro: 'Paciente não encontrado.' });
 
     const [rotinas] = await banco.execute(`
-      SELECT r.id, r.titulo, r.status,
+      SELECT r.id, r.titulo, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
              DATE_FORMAT(r.data_inicio, '%Y-%m-%d') AS data_inicio,
              DATE_FORMAT(r.data_fim, '%Y-%m-%d') AS data_fim
       FROM rotinas r
       WHERE r.paciente_id = ? AND r.fisioterapeuta_id = ?
-      ORDER BY (r.status = 'Ativa') DESC, r.data_inicio DESC, r.id DESC
+      ORDER BY (r.substituida_por IS NULL AND r.status = 'Ativa' AND (r.data_fim IS NULL OR r.data_fim>=CURDATE()) AND r.data_inicio<=CURDATE()) DESC, (r.status='Ativa' AND (r.data_fim IS NULL OR r.data_fim>=CURDATE())) DESC, r.data_inicio DESC, r.id DESC
       LIMIT 40
     `, [pacienteId, req.usuario.id]);
 
     const [exercicios] = await banco.execute(`
-      SELECT r.id AS rotina_id, ri.id AS item_id, e.nome, e.descricao,
-             ri.series, ri.repeticoes, ri.observacoes, ri.dias_semana
+      SELECT r.id AS rotina_id, ri.id AS item_id, ri.exercicio_id, e.nome, e.descricao,
+             ri.series, ri.repeticoes, ri.observacoes, ri.dias_semana, ri.duracao_minutos
       FROM rotinas r
       JOIN rotinas_itens ri ON ri.rotina_id = r.id
       JOIN exercicios e ON e.id = ri.exercicio_id
@@ -46,7 +46,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     `, [pacienteId, req.usuario.id]);
 
     const [medicamentos] = await banco.execute(`
-      SELECT r.id AS rotina_id, mp.id AS prescricao_id, m.nome, m.apresentacao,
+      SELECT r.id AS rotina_id, mp.id AS prescricao_id, mp.medicamento_id, m.nome, m.apresentacao,
              mp.dose_informada, mp.via_administracao, mp.frequencia_texto,
              mp.orientacao_prescrita, mp.prescritor_nome, mp.referencia_prescricao,
              mp.status, hm.id AS horario_id, hm.horario, hm.dias_semana
@@ -93,7 +93,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
              a.criado_em, a.resolvido_em
       FROM alertas a
       WHERE a.paciente_id = ? AND a.fisioterapeuta_id = ?
-      ORDER BY (a.status = 'Pendente') DESC, a.criado_em DESC LIMIT 30
+      ORDER BY (a.status = 'Pendente') DESC, FIELD(a.nivel_urgencia,'Urgente','Atencao','Info'), a.criado_em DESC LIMIT 100
     `, [pacienteId, req.usuario.id]);
 
     const [ocorrencias] = await banco.execute(`
@@ -148,7 +148,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
       let prescricao = prescricaoPorChave.get(chave);
       if (!prescricao) {
         prescricao = {
-          id: linha.prescricao_id, nome: linha.nome, apresentacao: linha.apresentacao,
+          id: linha.prescricao_id, medicamento_id: linha.medicamento_id, nome: linha.nome, apresentacao: linha.apresentacao,
           dose_informada: linha.dose_informada, via_administracao: linha.via_administracao,
           frequencia_texto: linha.frequencia_texto, orientacao_prescrita: linha.orientacao_prescrita,
           prescritor_nome: linha.prescritor_nome, referencia_prescricao: linha.referencia_prescricao,

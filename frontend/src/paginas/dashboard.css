@@ -5,3 +5,5 @@
 @media(max-width:410px){.cd-metricas,.cd-grade-atalhos{grid-template-columns:1fr}.cd-busca input{font-size:10px}.cd-rotulo{font-size:10px}}
 
 .cd-logo,.cd-nav-item{text-decoration:none}
+
+.cd-atualizacao{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;color:#536964;font-size:12px;margin:0 0 12px}.cd-atualizacao button{border:1px solid #bdd8d2;border-radius:9px;padding:8px 12px;background:white;color:#00685f;font-weight:700}

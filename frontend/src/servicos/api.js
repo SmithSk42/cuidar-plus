@@ -30,6 +30,7 @@ export async function apiRequest(path, options = {}) {
     const erro = new Error(data.erro || 'Não foi possível concluir a solicitação.');
     erro.status = response.status;
     erro.codigo = data.codigo;
+    if(response.status===401&&token){window.dispatchEvent(new CustomEvent('cuidar:sessao-expirada',{detail:{token}}));}
     throw erro;
   }
   return data;

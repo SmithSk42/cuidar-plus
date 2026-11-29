@@ -19,7 +19,7 @@ export default function Ativacao({ codigo, aoAlterarCodigo, senha, aoAlterarSenh
     </label>
     <label htmlFor="domiciliar-senha-nova">Crie uma senha (mínimo de 10 caracteres)</label>
     <div className="pc-campo-senha">
-      <input id="domiciliar-senha-nova" ref={senhaRef} required minLength={10} maxLength={128}
+      <input id="domiciliar-senha-nova" ref={senhaRef} required minLength={10} maxLength={72}
         type={exibirSenha ? 'text' : 'password'} autoComplete="new-password"
         value={senha} onChange={e => aoAlterarSenha(e.target.value)} />
       <button className="pc-olhinho" type="button" aria-label={exibirSenha ? 'Ocultar senha' : 'Mostrar senha'}

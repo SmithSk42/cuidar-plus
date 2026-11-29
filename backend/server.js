@@ -30,9 +30,7 @@ const aplicacao = express();
 aplicacao.disable('x-powered-by');
 aplicacao.disable('etag');
 
-const origens = (
-  process.env.ORIGEM_FRONTEND || 'http://localhost:5173'
-).split(',').map(x => x.trim());
+const origens = [...(process.env.ORIGEM_FRONTEND || 'http://localhost:5173').split(','), process.env.ORIGEM_PUBLICA_FRONTEND].filter(Boolean).map(x=>x.trim());
 
 aplicacao.use(cors({
   origin(origem, cb) {
@@ -81,7 +79,7 @@ aplicacao.use((erro, _req, res, _next) => {
 
   console.error('Falha na API:', {
     codigo: erro.code || 'INDEFINIDO',
-    mensagem: erro.message
+    mensagem: 'Consulte a configuração e o banco; detalhes sensíveis não são registrados.'
   });
 
   res.status(500).json({ erro: 'Erro interno do servidor.' });

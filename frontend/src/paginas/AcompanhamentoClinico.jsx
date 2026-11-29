@@ -3,11 +3,13 @@ import { apiRequest } from '../servicos/api.js';
 import {Link, useSearchParams} from 'react-router-dom';
 import ConfirmacaoSaida from '../componentes/ConfirmacaoSaida.jsx';
 import NovaRotinaModal from '../componentes/NovaRotinaModal.jsx';
+import AcessoDomiciliar from '../componentes/AcessoDomiciliar.jsx';
+import {useAtualizacaoVisivel} from '../servicos/useAtualizacaoVisivel.js';
 import './acompanhamento-clinico.css';
 
-const DIAS=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'];
 const nomesDias = { Seg: 'Seg', Ter: 'Ter', Qua: 'Qua', Qui: 'Qui', Sex: 'Sex', Sab: 'Sáb', Dom: 'Dom' };
 function Icone({ nome, className = '' }) {
+  if(nome==='assignment'||nome==='call')return <svg className={`acli-icone-svg ${className}`} aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{nome==='assignment'?<><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="white"/><path d="M9 11h6M9 15h6"/></>:<path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2-2-5Z"/>}</svg>;
   return <span className={`material-symbols-outlined ${className}`} aria-hidden="true">{nome}</span>;
 }
 function iniciais(nome = '') {
@@ -51,10 +53,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
   const [processandoAlerta, setProcessandoAlerta] = useState(null);
   const [processandoOcorrencia, setProcessandoOcorrencia] = useState(null);
   const [mostrarContato, setMostrarContato] = useState(false);
-  const [editando, setEditando] = useState(false);
-  const [formulario, setFormulario] = useState(null);
-  const [salvando, setSalvando] = useState(false);
-  const [prescricaoConferida, setPrescricaoConferida] = useState(false);
+  const [rotinaEdicao,setRotinaEdicao]=useState(null);
   const [isNovaRotinaModalOpen, setIsNovaRotinaModalOpen] = useState(false);
 
   const carregarPacientes = useCallback(async () => {
@@ -92,13 +91,13 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
     return () => { ativo = false; };
   }, [pacienteId, pacientesProntos, recarregar]);
 
+  useAtualizacaoVisivel(async(ativo)=>{if(pacienteId&&!isNovaRotinaModalOpen&&!processandoAlerta&&!processandoOcorrencia)await recarregar(pacienteId,ativo);},Boolean(pacienteId)&&pacientesProntos,45000,[pacienteId,token,isNovaRotinaModalOpen,processandoAlerta,processandoOcorrencia]);
+
   function selecionarPaciente(valor) {
     const id = Number(valor) || null;
     setPacienteId(id);
     setMostrarContato(false);
-    setEditando(false);
-    setFormulario(null);
-    setPrescricaoConferida(false);
+    setRotinaEdicao(null);
     const proximos = new URLSearchParams(parametros);
     if (id) proximos.set('paciente_id', String(id));
     else proximos.delete('paciente_id');
@@ -129,43 +128,6 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
     }catch(e){setErro(e.message);}finally{setProcessandoOcorrencia(null);}
   }
 
-  function iniciarEdicao() {
-    if (!rotina || rotina.status !== 'Ativa') return;
-    setFormulario({
-      titulo: rotina.titulo,
-      itens: rotina.exercicios.map(e => ({
-        item_id: Number(e.item_id), series: Number(e.series), repeticoes: Number(e.repeticoes),
-        observacoes: e.observacoes || '', dias_semana: e.dias_semana ? String(e.dias_semana).split(',') : [...DIAS]
-      })),
-      medicamentos: rotina.medicamentos.map(m => ({
-        prescricao_id: Number(m.id), dose_informada: m.dose_informada || '',
-        via_administracao: m.via_administracao || '', frequencia_texto: m.frequencia_texto || '',
-        orientacao_prescrita: m.orientacao_prescrita || '',
-        horarios: m.horarios.map(h => ({id: Number(h.id), horario: String(h.horario).slice(0,5),
-          dias_semana: h.dias_semana ? String(h.dias_semana).split(',') : [...DIAS]}))
-      }))
-    });
-    setErro('');setAviso('');setPrescricaoConferida(false);setEditando(true);
-  }
-  function cancelarEdicao(){setEditando(false);setFormulario(null);setPrescricaoConferida(false);}
-  function atualizarExercicio(id, campo, valor){setFormulario(p => ({...p,itens:p.itens.map(i => i.item_id===id?{...i,[campo]:valor}:i)}));}
-  function atualizarMedicamento(id, campo, valor){setFormulario(p => ({...p,medicamentos:p.medicamentos.map(m => m.prescricao_id===id?{...m,[campo]:valor}:m)}));}
-  function atualizarHorario(id, horarioId, campo, valor){setFormulario(p=>({...p,medicamentos:p.medicamentos.map(m=>m.prescricao_id===id?{...m,horarios:m.horarios.map(h=>h.id===horarioId?{...h,[campo]:valor}:h)}:m)}));}
-  function alternarDia(valor, aoAtualizar, dia){
-    const lista=valor.includes(dia)?valor.filter(d=>d!==dia):DIAS.filter(d=>valor.includes(d)||d===dia);
-    if(lista.length)aoAtualizar(lista);
-  }
-  async function salvarEdicao(evento){
-    evento.preventDefault();if(!formulario||!rotina)return;
-    setSalvando(true);setErro('');setAviso('');
-    try {
-      const resposta=await apiRequest(`/api/rotinas/${rotina.id}`,{method:'PATCH',token,
-        body:{...formulario,confirmou_prescricao:formulario.medicamentos.length?prescricaoConferida:false}});
-      cancelarEdicao();
-      await recarregar(pacienteId,()=>true,resposta.id);
-      setAviso(resposta.mensagem||'Rotina atualizada.');
-    } catch(e){setErro(e.message);} finally{setSalvando(false);}
-  }
   const paciente = dados?.paciente;
   const rotina = useMemo(() => dados?.rotinas?.find(r => Number(r.id) === Number(rotinaId)) || null, [dados, rotinaId]);
   const confirmacoesPorDia = useMemo(() => new Map((dados?.registros_medicamentos || []).map(r => [r.data, r])), [dados]);
@@ -186,7 +148,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
       <section className="acli-seletor-card" aria-label="Seleção de paciente">
         <div><div className="acli-etiqueta">PAINEL DO FISIOTERAPEUTA</div><h1>Acompanhamento do paciente</h1><p>Consulte as rotinas, os registros domiciliares e as ocorrências de cada paciente.</p></div>
         <label className="acli-campo-selecao">Selecionar paciente
-          <select aria-label="Selecionar paciente" value={pacienteId ?? ''} onChange={e => selecionarPaciente(e.target.value)} disabled={!pacientes.length}>
+          <select aria-label="Selecionar paciente" value={pacienteId ?? ''} onChange={e => selecionarPaciente(e.target.value)} disabled={!pacientes.length||isNovaRotinaModalOpen||Boolean(processandoAlerta)||Boolean(processandoOcorrencia)}>
             {!pacientes.length && <option value="">Nenhum paciente cadastrado</option>}
             {pacientes.map(p => <option key={p.id} value={p.id}>{p.nome} — {p.status}</option>)}
           </select>
@@ -206,52 +168,37 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
             <p><Icone nome="stethoscope"/> <b>Patologia:</b> {paciente.patologia_principal}</p>
             {(paciente.objetivo_geral || dados.metas?.length > 0) && <p className="acli-meta"><Icone nome="target"/> <b>Meta:</b> {dados.metas.find(m => m.status === 'Em_Andamento')?.descricao || paciente.objetivo_geral || dados.metas[0]?.descricao}</p>}
           </div></div>
-          <div className="acli-contato-area"><button type="button" className="acli-botao-claro" onClick={() => setMostrarContato(true)}><Icone nome="phone-call"/> Contato familiar</button></div>
+          <div className="acli-contato-area"><button type="button" className="acli-botao-claro" onClick={() => setMostrarContato(true)}><Icone nome="call"/> Contato familiar</button></div>
         </section>
 
         <section className="acli-grade-principal">
           <div className="acli-coluna-principal">
+            <AcessoDomiciliar key={pacienteId} pacienteId={pacienteId} token={token}/>
             <section className="acli-bloco">
-              <div className="acli-bloco-cabecalho"><div><h2><Icone nome="clipboard-list"/> Rotina prescrita</h2><p>Exercícios e medicamentos informados para acompanhamento domiciliar.</p></div><div className="flex flex-wrap gap-2"><button type="button" className="acli-botao-secundario" onClick={()=>setIsNovaRotinaModalOpen(true)}><Icone nome="add_circle"/> Nova Rotina</button>{rotina?.status==='Ativa' && !editando && <button type="button" className="acli-botao-secundario" onClick={iniciarEdicao}><Icone nome="edit"/> Editar Rotina</button>}{editando&&<button type="button" className="acli-botao-secundario" disabled={salvando} onClick={cancelarEdicao}>Cancelar edição</button>}</div></div>
+              <div className="acli-bloco-cabecalho"><div><h2><Icone nome="assignment"/> Rotina prescrita</h2><p>Exercícios e medicamentos informados para acompanhamento domiciliar.</p></div><div className="flex flex-wrap gap-2"><button type="button" className="acli-botao-secundario" onClick={()=>{setRotinaEdicao(null);setIsNovaRotinaModalOpen(true);}}><Icone nome="add_circle"/> Nova Rotina</button>{rotina?.status==='Ativa' && <button type="button" className="acli-botao-secundario" onClick={()=>{setRotinaEdicao(rotina);setIsNovaRotinaModalOpen(true);}}><Icone nome="edit"/> Editar Rotina</button>}</div></div>
               {dados.rotinas.length ? <>
                 <label className="acli-seletor-rotina">Rotina a visualizar
-                  <select value={rotinaId ?? ''} disabled={editando} onChange={e => {setRotinaId(Number(e.target.value));cancelarEdicao();}}>
+                  <select value={rotinaId ?? ''} onChange={e => {setRotinaId(Number(e.target.value));}}>
                     {dados.rotinas.map(r => <option value={r.id} key={r.id}>{r.titulo} — {r.status}</option>)}
                   </select>
                 </label>
                 {rotina && <>
                   <div className="acli-rotina-resumo"><div><h3>{rotina.titulo}</h3><span>Início: {dataBrasileira(rotina.data_inicio)}{rotina.data_fim ? ` · Fim: ${dataBrasileira(rotina.data_fim)}` : ' · Sem data final'}</span></div><span className={`acli-badge ${rotina.status === 'Ativa' ? 'verde' : 'neutro'}`}>{rotina.status}</span></div>
-                  {editando&&<div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Modo de edição: atualize apenas informações da rotina ativa. Caso já existam check-ins, o sistema preservará o histórico criando uma nova versão.</div>}
-                  <form onSubmit={salvarEdicao}>
-                  {editando&&<label className="mt-4 block text-sm font-semibold">Título da rotina<input required maxLength={100} className="mt-1 w-full rounded-lg border border-slate-300 p-2" value={formulario?.titulo||''} onChange={e=>setFormulario(p=>({...p,titulo:e.target.value}))}/></label>}
+                  
+                  <div>
+                  
                   <div className="acli-divisao"><div className="acli-secao-titulo"><h3><Icone nome="medication"/> Medicamentos e horários</h3><span>{rotina.medicamentos.length} prescrição(ões)</span></div>
                     {rotina.medicamentos.length ? rotina.medicamentos.map(m => <article className="acli-item" key={m.id}><div className="acli-item-topo"><div><strong>{m.nome}</strong>{m.apresentacao && <span>{m.apresentacao}</span>}</div><span className={`acli-badge ${m.status === 'Ativo' ? 'verde' : 'neutro'}`}>{m.status}</span></div><p><b>Dose informada:</b> {m.dose_informada} · <b>Via:</b> {m.via_administracao}</p><p><b>Frequência:</b> {m.frequencia_texto}</p><p className="acli-orientacao"><b>Orientação registrada:</b> {m.orientacao_prescrita}</p><p className="acli-origem-prescricao">Prescritor registrado: {m.prescritor_nome}{m.referencia_prescricao ? ` · Referência: ${m.referencia_prescricao}` : ''}</p><div className="acli-horarios">{m.horarios.length ? m.horarios.map(h => <span key={h.id}><Icone nome="schedule"/>{h.horario} · {diasLegiveis(h.dias_semana)}</span>) : <span>Sem horário ativo</span>}</div>
-                    {editando&&<div className="mt-3 grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2">{[
-                      ['dose_informada','Dose (conforme prescrição)',100],
-                      ['via_administracao','Via de administração',80],
-                      ['frequencia_texto','Frequência prescrita',120],
-                      ['orientacao_prescrita','Orientação da prescrição',500]
-                    ].map(([campo,rotulo,max])=><label className="text-xs font-semibold" key={campo}>{rotulo}<input className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" required maxLength={max} value={formulario?.medicamentos.find(x=>x.prescricao_id===Number(m.id))?.[campo]||''} onChange={e=>atualizarMedicamento(Number(m.id),campo,e.target.value)}/></label>)}
-                    <div className="sm:col-span-2"><span className="text-xs font-semibold">Horários existentes</span>{formulario?.medicamentos.find(x=>x.prescricao_id===Number(m.id))?.horarios.map(h=><div key={h.id} className="mt-2 rounded-lg bg-white p-2"><input type="time" aria-label="Horário programado" className="rounded-lg border border-slate-300 p-2" required value={h.horario} onChange={e=>atualizarHorario(Number(m.id),h.id,'horario',e.target.value)}/><div className="mt-2 flex flex-wrap gap-2">{DIAS.map(d=><label key={d} className="text-xs"><input type="checkbox" checked={h.dias_semana.includes(d)} onChange={()=>alternarDia(h.dias_semana,dias=>atualizarHorario(Number(m.id),h.id,'dias_semana',dias),d)}/> {d} </label>)}</div></div>)}</div>
-                    </div>}
+                    
                     </article>) : <CartaoVazio icone="medication" titulo="Nenhum medicamento nesta rotina" descricao="Os medicamentos aparecerão aqui quando forem vinculados à rotina."/>}
                   </div>
                   <div className="acli-divisao"><div className="acli-secao-titulo"><h3><Icone nome="fitness_center"/> Exercícios terapêuticos</h3><span>{rotina.exercicios.length} exercício(s)</span></div>
-                    {rotina.exercicios.length ? rotina.exercicios.map((e, i) => <article className="acli-item accli-exercicio" key={e.item_id}><div className="acli-exercicio-nome"><span className="acli-contador-ex">{i + 1}</span><strong>{e.nome}</strong></div><p>{e.series} série(s) de {e.repeticoes} repetição(ões) · <b>{diasLegiveis(e.dias_semana)}</b></p>{e.descricao && <p>{e.descricao}</p>}{e.observacoes && <p className="acli-orientacao"><b>Observação:</b> {e.observacoes}</p>}
-                    {editando&&<div className="mt-3 grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-3">
-                      {[
-                        ['series','Séries',50],['repeticoes','Repetições',1000]
-                      ].map(([campo,rotulo,max])=><label className="text-xs font-semibold" key={campo}>{rotulo}<input type="number" required min="1" max={max} className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={formulario?.itens.find(x=>x.item_id===Number(e.item_id))?.[campo]??''} onChange={ev=>atualizarExercicio(Number(e.item_id),campo,Number(ev.target.value))}/></label>)}
-                      <label className="text-xs font-semibold sm:col-span-3">Observações<input maxLength={150} className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={formulario?.itens.find(x=>x.item_id===Number(e.item_id))?.observacoes||''} onChange={ev=>atualizarExercicio(Number(e.item_id),'observacoes',ev.target.value)}/></label>
-                      <fieldset className="sm:col-span-3"><legend className="text-xs font-semibold">Dias de realização</legend><div className="mt-2 flex flex-wrap gap-2">{DIAS.map(d=><label key={d} className="text-xs"><input type="checkbox" checked={formulario?.itens.find(x=>x.item_id===Number(e.item_id))?.dias_semana.includes(d)||false} onChange={()=>{const i=formulario.itens.find(x=>x.item_id===Number(e.item_id));alternarDia(i.dias_semana,dias=>atualizarExercicio(Number(e.item_id),'dias_semana',dias),d);}}/> {d} </label>)}</div></fieldset>
-                    </div>}
+                    {rotina.exercicios.length ? rotina.exercicios.map((e, i) => <article className="acli-item accli-exercicio" key={e.item_id}><div className="acli-exercicio-nome"><span className="acli-contador-ex">{i + 1}</span><strong>{e.nome}</strong></div><p>{e.series} série(s) de {e.repeticoes} repetição(ões){e.duracao_minutos?` · ${e.duracao_minutos} min`:''} · <b>{diasLegiveis(e.dias_semana)}</b></p>{e.descricao && <p>{e.descricao}</p>}{e.observacoes && <p className="acli-orientacao"><b>Observação:</b> {e.observacoes}</p>}
+                    
                     </article>) : <CartaoVazio icone="fitness_center" titulo="Sem exercícios nesta rotina" descricao="Uma rotina pode conter apenas medicamentos; isso não é um erro."/>}
                   </div>
-                  {editando&&<div className="mt-5 border-t border-slate-200 pt-4">
-                    {formulario?.medicamentos.length>0&&<label className="mb-3 flex gap-2 text-xs text-slate-700"><input type="checkbox" required checked={prescricaoConferida} onChange={e=>setPrescricaoConferida(e.target.checked)}/> Confirmo que as alterações reproduzem prescrição existente de profissional habilitado.</label>}
-                    <button type="submit" disabled={salvando} className="rounded-xl bg-teal-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-50">{salvando?'Salvando...':'Salvar alterações da rotina'}</button>
-                  </div>}
-                  </form>
+                  
+                  </div>
                 </>}
               </> : <CartaoVazio icone="event_note" titulo="Nenhuma rotina cadastrada" descricao="Crie uma rotina no painel para iniciar o acompanhamento."/>}
               <div className="acli-nota">As informações de medicamentos reproduzem orientações registradas de uma prescrição existente. O Cuidar+ não prescreve ou altera tratamentos.</div>
@@ -294,11 +241,11 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
     </main>
 
     {mostrarContato && paciente && <div className="acli-modal-fundo" role="presentation" onMouseDown={e => { if (e.currentTarget === e.target) setMostrarContato(false); }}><section className="acli-modal" role="dialog" aria-modal="true" aria-labelledby="titulo-contato"><div className="acli-modal-topo"><h2 id="titulo-contato">Contato familiar</h2><button type="button" onClick={() => setMostrarContato(false)} aria-label="Fechar"><Icone nome="close"/></button></div><p>Paciente: <b>{paciente.nome}</b></p><div className="acli-contato-dados"><span>Familiar informado</span><b>{paciente.nome_familiar || 'Não cadastrado'}</b><span>Telefone</span><b>{paciente.telefone_familiar || 'Não cadastrado'}</b></div>{contatos.length >= 10 && <a href={`tel:${contatos}`} className="acli-botao-verde"><Icone nome="phone"/> Ligar</a>}{whatsapp && <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className="acli-botao-claro"><Icone nome="chat"/> Abrir WhatsApp</a>}<p className="acli-modal-nota">O contato abre o aplicativo do seu dispositivo. Nenhum dado clínico é enviado automaticamente.</p></section></div>}
-    <NovaRotinaModal aberto={isNovaRotinaModalOpen} token={token} pacienteInicial={pacienteId}
+    <NovaRotinaModal aberto={isNovaRotinaModalOpen} token={token} pacienteInicial={pacienteId} rotinaEdicao={rotinaEdicao}
       aoFechar={()=>setIsNovaRotinaModalOpen(false)}
       onSalvo={async(id,novoId)=>{
         if(Number(id)===Number(pacienteId)){
-          try{await recarregar(id,()=>true,novoId);setAviso('Nova rotina salva com sucesso.');}
+          try{await recarregar(id,()=>true,novoId);setAviso('Rotina salva. Confira a vigência da nova programação.');}
           catch(e){setErro(e.message);}
         }
       }}/>

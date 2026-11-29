@@ -24,5 +24,5 @@ test('painel individual usa somente tabelas existentes no SQL consolidado', () =
 });
 
 test('API registra a nova rota do acompanhamento individual', () => {
-  assert.match(servidor, /aplicacao\.use\('\/api\/acompanhamento-clinico',rotasAcompanhamentoClinico\)/);
+  assert.match(servidor, /aplicacao\.use\('\/api\/acompanhamento-clinico',\s*rotasAcompanhamentoClinico\)/);
 });

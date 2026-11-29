@@ -8,7 +8,7 @@ async function exigirAcessoDomiciliar(requisicao, resposta, proximo) {
     const token = jwt.verify(correspondencia[1],process.env.SEGREDO_JWT,{algorithms:['HS256']});
     if (!Number.isSafeInteger(token.id) || token.id <= 0 || token.perfil !== 'domiciliar')
       return resposta.status(401).json({erro:'Sessão inválida.'});
-    const [linhas] = await banco.execute('SELECT id,nome,email,ativo FROM usuarios_domiciliares WHERE id=? LIMIT 1',[token.id]);
+    const [linhas] = await banco.execute('SELECT id,nome,email,ativo,modo FROM usuarios_domiciliares WHERE id=? LIMIT 1',[token.id]);
     const usuario = linhas[0];
     if (!usuario?.ativo) return resposta.status(401).json({erro:'Conta desativada.'});
     requisicao.usuarioDomiciliar = usuario;

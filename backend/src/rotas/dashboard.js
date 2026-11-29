@@ -42,7 +42,7 @@ rotasDashboard.get('/',async(req,res,next)=>{
       COALESCE(t.total_previstos,0) AS total_previstos,COALESCE(t.total_concluidos,0) AS total_concluidos
       FROM pacientes p LEFT JOIN contabilizado t ON t.paciente_id=p.id
       WHERE p.fisioterapeuta_id=? AND p.status='Ativo' ORDER BY p.criado_em DESC`,[id,id]);
-    const totais=registros.reduce((a,r)=>({previstos:a.previstos+r.total_previstos,concluidos:a.concluidos+r.total_concluidos}),{previstos:0,concluidos:0});
+    const totais=registros.reduce((a,r)=>({previstos:a.previstos+Number(r.total_previstos),concluidos:a.concluidos+Number(r.total_concluidos)}),{previstos:0,concluidos:0});
     const [[checkins]]=await banco.execute(`WITH RECURSIVE dias AS (
       SELECT DATE(${dataInicial}) AS dia
       UNION ALL SELECT DATE_ADD(dia,INTERVAL 1 DAY) FROM dias WHERE dia<CURDATE()

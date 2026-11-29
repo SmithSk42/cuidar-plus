@@ -1,0 +1,302 @@
+
+> backend@1.0.0 test
+> node --test
+
+TAP version 13
+# Subtest: painel individual exige autenticação e filtra pelo fisioterapeuta
+ok 1 - painel individual exige autenticação e filtra pelo fisioterapeuta
+  ---
+  duration_ms: 0.93953
+  type: 'test'
+  ...
+# Subtest: painel individual usa somente tabelas existentes no SQL consolidado
+ok 2 - painel individual usa somente tabelas existentes no SQL consolidado
+  ---
+  duration_ms: 1.081043
+  type: 'test'
+  ...
+# Subtest: API registra a nova rota do acompanhamento individual
+ok 3 - API registra a nova rota do acompanhamento individual
+  ---
+  duration_ms: 0.216726
+  type: 'test'
+  ...
+# Subtest: convite cifrado pode ser recuperado, mas não fica legível e adulteração falha
+ok 4 - convite cifrado pode ser recuperado, mas não fica legível e adulteração falha
+  ---
+  duration_ms: 3.561094
+  type: 'test'
+  ...
+# Subtest: triagem de dor distingue níveis e não cria alerta de dor baixa
+ok 5 - triagem de dor distingue níveis e não cria alerta de dor baixa
+  ---
+  duration_ms: 0.24673
+  type: 'test'
+  ...
+# Subtest: check-in de dor intensa cria alerta vinculado ao registro e paciente
+ok 6 - check-in de dor intensa cria alerta vinculado ao registro e paciente
+  ---
+  duration_ms: 0.990247
+  type: 'test'
+  ...
+# Subtest: correção de dor aumenta prioridade sem duplicar alerta pendente
+ok 7 - correção de dor aumenta prioridade sem duplicar alerta pendente
+  ---
+  duration_ms: 0.268924
+  type: 'test'
+  ...
+# Subtest: edição com registro hoje entra em vigor amanhã e conserva itens anteriores
+ok 8 - edição com registro hoje entra em vigor amanhã e conserva itens anteriores
+  ---
+  duration_ms: 2.941264
+  type: 'test'
+  ...
+# Subtest: edição de rotina de outro profissional é rejeitada sem gravar
+ok 9 - edição de rotina de outro profissional é rejeitada sem gravar
+  ---
+  duration_ms: 0.669765
+  type: 'test'
+  ...
+# Subtest: rotina já substituída não pode gerar outra versão concorrente
+ok 10 - rotina já substituída não pode gerar outra versão concorrente
+  ---
+  duration_ms: 0.830557
+  type: 'test'
+  ...
+# Subtest: rotinas e SQL concordam nas colunas do vínculo de medicamentos
+ok 11 - rotinas e SQL concordam nas colunas do vínculo de medicamentos
+  ---
+  duration_ms: 1.299891
+  type: 'test'
+  ...
+# Subtest: dashboard respeita dia semanal prescrito em vez de contar todos os dias
+ok 12 - dashboard respeita dia semanal prescrito em vez de contar todos os dias
+  ---
+  duration_ms: 0.243215
+  type: 'test'
+  ...
+# Subtest: registro domiciliar confere permissões e datas
+ok 13 - registro domiciliar confere permissões e datas
+  ---
+  duration_ms: 0.360171
+  type: 'test'
+  ...
+# Subtest: a listagem de rotinas inclui medicamentos reais, horários e filtro por profissional
+ok 14 - a listagem de rotinas inclui medicamentos reais, horários e filtro por profissional
+  ---
+  duration_ms: 2.019231
+  type: 'test'
+  ...
+# Subtest: ativa uma unica vez, com dados somente do convite, transacao e token
+ok 15 - ativa uma unica vez, com dados somente do convite, transacao e token
+  ---
+  duration_ms: 7.470963
+  type: 'test'
+  ...
+# Subtest: convite ja utilizado nao gera conta nem vinculo
+ok 16 - convite ja utilizado nao gera conta nem vinculo
+  ---
+  duration_ms: 1.506251
+  type: 'test'
+  ...
+# Subtest: convite expirado e conta existente retornam codigos distintos
+ok 17 - convite expirado e conta existente retornam codigos distintos
+  ---
+  duration_ms: 1.6251
+  type: 'test'
+  ...
+# Subtest: login informa todos os vinculos ativos e envia identidade no JWT
+ok 18 - login informa todos os vinculos ativos e envia identidade no JWT
+  ---
+  duration_ms: 1.073381
+  type: 'test'
+  ...
+# Subtest: login rejeita credenciais invalidas e sessao recupera perfil
+ok 19 - login rejeita credenciais invalidas e sessao recupera perfil
+  ---
+  duration_ms: 1.888314
+  type: 'test'
+  ...
+# Subtest: convite de dispositivo ativa sem senha e cria sessão específica
+ok 20 - convite de dispositivo ativa sem senha e cria sessão específica
+  ---
+  duration_ms: 0.887552
+  type: 'test'
+  ...
+# Subtest: convite revogado não cria conta
+ok 21 - convite revogado não cria conta
+  ---
+  duration_ms: 0.761543
+  type: 'test'
+  ...
+# Subtest: convite de dispositivo não é convertido em conta por alteração do cliente
+ok 22 - convite de dispositivo não é convertido em conta por alteração do cliente
+  ---
+  duration_ms: 0.773181
+  type: 'test'
+  ...
+# Subtest: Validação do banco aceita esquema completo
+ok 23 - Validação do banco aceita esquema completo
+  ---
+  duration_ms: 1.421043
+  type: 'test'
+  ...
+# Subtest: Validação do banco detecta tabela ausente antes da API iniciar
+ok 24 - Validação do banco detecta tabela ausente antes da API iniciar
+  ---
+  duration_ms: 0.712359
+  type: 'test'
+  ...
+# Subtest: Validação do banco detecta coluna ausente antes da API iniciar
+ok 25 - Validação do banco detecta coluna ausente antes da API iniciar
+  ---
+  duration_ms: 1.509626
+  type: 'test'
+  ...
+# Subtest: gera link com domínio temporário Cloudflare acessado no navegador
+ok 26 - gera link com domínio temporário Cloudflare acessado no navegador
+  ---
+  duration_ms: 8.548401
+  type: 'test'
+  ...
+# Subtest: usa Referer quando Origin não estiver presente
+ok 27 - usa Referer quando Origin não estiver presente
+  ---
+  duration_ms: 0.982325
+  type: 'test'
+  ...
+# Subtest: aceita localhost e IP privado da rede local
+ok 28 - aceita localhost e IP privado da rede local
+  ---
+  duration_ms: 0.321563
+  type: 'test'
+  ...
+# Subtest: origem pública configurada prevalece mesmo quando painel é acessado por localhost
+ok 29 - origem pública configurada prevalece mesmo quando painel é acessado por localhost
+  ---
+  duration_ms: 0.171337
+  type: 'test'
+  ...
+# Subtest: rejeita origens externas arbitrárias e domínios parecidos com Cloudflare
+ok 30 - rejeita origens externas arbitrárias e domínios parecidos com Cloudflare
+  ---
+  duration_ms: 0.463005
+  type: 'test'
+  ...
+# Subtest: não aceita configuração pública com caminho ou credenciais
+ok 31 - não aceita configuração pública com caminho ou credenciais
+  ---
+  duration_ms: 0.366761
+  type: 'test'
+  ...
+# Subtest: mantém origem configurada como fallback sem cabeçalhos
+ok 32 - mantém origem configurada como fallback sem cabeçalhos
+  ---
+  duration_ms: 0.109905
+  type: 'test'
+  ...
+# Subtest: portal reutiliza as seis telas e informa de forma clara o uso do check-in
+ok 33 - portal reutiliza as seis telas e informa de forma clara o uso do check-in
+  ---
+  duration_ms: 0.975774
+  type: 'test'
+  ...
+# Subtest: portal mantém autenticação e restringe pacientes por vínculo ativo
+ok 34 - portal mantém autenticação e restringe pacientes por vínculo ativo
+  ---
+  duration_ms: 0.217586
+  type: 'test'
+  ...
+# Subtest: ocorrências e alertas são gravados dentro de transação
+ok 35 - ocorrências e alertas são gravados dentro de transação
+  ---
+  duration_ms: 1.194143
+  type: 'test'
+  ...
+# Subtest: correção requer motivo e preserva histórico de informações
+ok 36 - correção requer motivo e preserva histórico de informações
+  ---
+  duration_ms: 0.201112
+  type: 'test'
+  ...
+# Subtest: não apaga banco na migração para versões existentes
+ok 37 - não apaga banco na migração para versões existentes
+  ---
+  duration_ms: 0.395894
+  type: 'test'
+  ...
+# Subtest: painel profissional mostra relatos e correções
+ok 38 - painel profissional mostra relatos e correções
+  ---
+  duration_ms: 0.29359
+  type: 'test'
+  ...
+# Subtest: sidebar navega para acompanhamento pelo React Router, sem alert
+ok 39 - sidebar navega para acompanhamento pelo React Router, sem alert
+  ---
+  duration_ms: 0.967903
+  type: 'test'
+  ...
+# Subtest: logout requer confirmação explícita
+ok 40 - logout requer confirmação explícita
+  ---
+  duration_ms: 0.211397
+  type: 'test'
+  ...
+# Subtest: Dashboard e tela clínica abrem nova rotina no modal
+ok 41 - Dashboard e tela clínica abrem nova rotina no modal
+  ---
+  duration_ms: 0.247903
+  type: 'test'
+  ...
+# Subtest: editor completo utiliza PUT com autorização, transação e versionamento
+ok 42 - editor completo utiliza PUT com autorização, transação e versionamento
+  ---
+  duration_ms: 1.006901
+  type: 'test'
+  ...
+# Subtest: banco consolidado possui relacionamentos de edição
+ok 43 - banco consolidado possui relacionamentos de edição
+  ---
+  duration_ms: 0.319279
+  type: 'test'
+  ...
+# Subtest: IDs positivos válidos
+ok 44 - IDs positivos válidos
+  ---
+  duration_ms: 0.801503
+  type: 'test'
+  ...
+# Subtest: texto sem vazio e limite
+ok 45 - texto sem vazio e limite
+  ---
+  duration_ms: 0.192569
+  type: 'test'
+  ...
+# Subtest: e-mails validados e minúsculos
+ok 46 - e-mails validados e minúsculos
+  ---
+  duration_ms: 0.231938
+  type: 'test'
+  ...
+# Subtest: datas rigorosas e ano bissexto
+ok 47 - datas rigorosas e ano bissexto
+  ---
+  duration_ms: 0.509094
+  type: 'test'
+  ...
+# Subtest: dor 0..10 inteiro
+ok 48 - dor 0..10 inteiro
+  ---
+  duration_ms: 0.129034
+  type: 'test'
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 48
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 219.317299

@@ -8,7 +8,7 @@ function configurarSimulacao(opcoes = {}) {
   const rotas = { post: new Map(), get: new Map() };
   const convite = {
     id: 5, paciente_id: 17, nome_convidado: 'Pessoa Convidada',
-    email: 'cuidador@example.com', papel: 'Cuidador',
+    email: 'cuidador@example.com', papel: 'Cuidador', modo: opcoes.dispositivo?'Dispositivo':'Conta', revogado_em:opcoes.revogado?new Date():null,
     usado_em: opcoes.usado ? new Date() : null,
     expirado: opcoes.expirado ? 1 : 0
   };
@@ -23,6 +23,7 @@ function configurarSimulacao(opcoes = {}) {
   async function execute(sql, valores = []) {
     eventos.push({ sql: sql.trim(), valores });
     if (/FROM convites_cuidado/.test(sql)) return [[opcoes.inexistente ? undefined : convite].filter(Boolean)];
+    if (/FROM pacientes WHERE/.test(sql)) return [[{id:17}]];
     if (/FROM usuarios_domiciliares/.test(sql)) {
       if (/SELECT id FROM/.test(sql)) return [[opcoes.contaExistente ? usuario : undefined].filter(Boolean)];
       return [[usuario]];
@@ -98,7 +99,7 @@ test('ativa uma unica vez, com dados somente do convite, transacao e token', asy
   assert.ok(sim.eventos.includes('commit'));
   assert.ok(sim.eventos.find(e => e.sql?.includes('FOR UPDATE') && e.valores[0] === createHash('sha256').update(codigo).digest('hex')));
   assert.deepEqual(sim.eventos.find(e => e.sql?.includes('INSERT INTO usuarios_domiciliares')).valores,
-    ['Pessoa Convidada', 'cuidador@example.com', 'bcrypt:senhasegura123']);
+    ['Pessoa Convidada', 'cuidador@example.com', 'bcrypt:senhasegura123','Conta']);
   assert.equal(sim.eventos.find(e => e.jwt).jwt.paciente_id, 17);
   assert.equal(sim.eventos.find(e => e.jwt).jwt.papel, 'Cuidador');
 });
@@ -131,7 +132,7 @@ test('login informa todos os vinculos ativos e envia identidade no JWT', async (
   assert.equal(resposta.dados.vinculos.length, 2);
   assert.equal(resposta.dados.usuario.email, 'cuidador@example.com');
   assert.equal(sim.eventos.find(e => e.jwt).jwt.id, 77);
-  assert.equal(sim.eventos.find(e => e.jwt).configuracao.expiresIn, '12h');
+  assert.equal(sim.eventos.find(e => e.jwt).configuracao.expiresIn, '30d');
 });
 
 test('login rejeita credenciais invalidas e sessao recupera perfil', async () => {
@@ -143,3 +144,10 @@ test('login rejeita credenciais invalidas e sessao recupera perfil', async () =>
   assert.equal(sessao.dados.usuario.perfil, 'domiciliar');
   assert.equal(sessao.dados.vinculos.length, 1);
 });
+
+test('convite de dispositivo ativa sem senha e cria sessão específica', async () => {
+ const sim=configurarSimulacao({dispositivo:true});const resposta=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),dispositivo:true});
+ assert.equal(resposta.status,201);assert.equal(resposta.dados.usuario.modo,'Dispositivo');assert.equal(resposta.dados.usuario.email,null);assert.equal(sim.eventos.find(e=>e.jwt).configuracao.expiresIn,'90d');
+});
+test('convite revogado não cria conta',async()=>{const sim=configurarSimulacao({revogado:true});const r=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),senha:'segura123456'});assert.equal(r.status,410);assert.equal(r.dados.codigo,'CONVITE_REVOGADO');assert.ok(!sim.eventos.some(e=>e.sql?.includes('INSERT INTO')));});
+test('convite de dispositivo não é convertido em conta por alteração do cliente',async()=>{const sim=configurarSimulacao({dispositivo:true});const r=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),senha:'segura123456'});assert.equal(r.status,400);assert.equal(r.dados.codigo,'MODO_CONVITE');});

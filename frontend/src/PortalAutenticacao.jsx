@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {apiRequest} from './servicos/api.js';
 import LoginFisioterapeuta from './paginas/LoginFisioterapeuta.jsx';
@@ -12,6 +12,7 @@ export default function PortalAutenticacao(){
   const localizacao=useLocation();const navigate=useNavigate();
   const [email,definirEmail]=useState('');const [senha,definirSenha]=useState('');
   const [erro,definirErro]=useState('');const [carregando,definirCarregando]=useState(false);
+  useEffect(()=>{const expirar=e=>{if(sessao?.token&&e.detail?.token===sessao.token){sessionStorage.removeItem(CHAVE);definirSessao(null);definirErro('Sua sessão terminou. Entre novamente.');}};window.addEventListener('cuidar:sessao-expirada',expirar);return()=>window.removeEventListener('cuidar:sessao-expirada',expirar);},[sessao?.token]);
   async function entrar(evento){
     evento.preventDefault();definirErro('');definirCarregando(true);
     try{

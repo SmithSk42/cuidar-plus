@@ -26,16 +26,18 @@ teste('Dashboard e tela clínica abrem nova rotina no modal',()=>{
    assert.match(codigo,/<NovaRotinaModal/);
  }
 });
-teste('editor utiliza PATCH com autorização e transação',()=>{
+teste('editor completo utiliza PUT com autorização, transação e versionamento',()=>{
  const cliente=ler('frontend/src/paginas/AcompanhamentoClinico.jsx');
  const rota=ler('backend/src/rotas/rotinas.js');
- assert.match(cliente,/method:'PATCH'/);
+ assert.match(ler('frontend/src/componentes/NovaRotinaModal.jsx'),/method:rotinaEdicao\?'PUT':'POST'/);
  assert.match(cliente,/Editar Rotina/);
- assert.match(rota,/rotasRotinas\.patch\('\/:rotinaId'/);
+ assert.match(rota,/rotasRotinas\.put\('\/:rotinaId'/);
  assert.match(rota,/fisioterapeuta_id=\?/);
  assert.match(rota,/beginTransaction\(\)/);
  assert.match(rota,/checkins WHERE rotina_id/);
- assert.match(rota,/UPDATE rotinas SET status='Concluida'/);
+ assert.match(rota,/UPDATE rotinas SET substituida_por=\?/);
+ assert.match(rota,/UPDATE rotinas SET data_fim=/);
+ assert.doesNotMatch(rota,/DELETE FROM rotinas_itens/);
  assert.match(rota,/await conexao\.commit\(\)/);
 });
 teste('banco consolidado possui relacionamentos de edição',()=>{

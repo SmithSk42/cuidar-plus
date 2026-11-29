@@ -3,6 +3,7 @@ const express = require('express');
 const banco = require('../banco/conexao');
 const { exigirAcessoDomiciliar } = require('../intermediarios/acesso-domiciliar');
 const { idPositivo, inteiroEntre, requisicaoInvalida } = require('../utilitarios/validacao');
+const {nivelAlertaDor,registrarAlertaDor}=require('../services/alertas-dor');
 const rotasCuidadoMobile = express.Router();
 rotasCuidadoMobile.use(exigirAcessoDomiciliar);
 const OPCOES = ['Realizado','Parcial','Nao_Realizado'];
@@ -83,10 +84,10 @@ rotasCuidadoMobile.post('/ocorrencias',async(req,res,next)=>{
     const [criado]=await conn.execute(`INSERT INTO ocorrencias
       (paciente_id,usuario_domiciliar_id,tipo,descricao,intensidade_dor,ocorrido_em,origem_registro)
       VALUES(?,?,?,?,?,NOW(),'Aplicativo')`,[pacienteId,req.usuarioDomiciliar.id,tipo,descricao,dor??null]);
-    const prioridade=tipo==='Queda'||(tipo==='Dor'&&dor>=7)?'Atencao':'Info';
+    const prioridade=tipo==='Dor'?(nivelAlertaDor(dor)||'Info'):tipo==='Queda'?'Atencao':'Info';
     await conn.execute(`INSERT INTO alertas(paciente_id,fisioterapeuta_id,nivel_urgencia,descricao,ocorrencia_id)
        VALUES(?,?,?,?,?)`,[pacienteId,paciente.fisioterapeuta_id,prioridade,
-       `Ocorrência domiciliar — ${nomeTipo[tipo]}: ${descricao}`.slice(0,200),criado.insertId]);
+       `Ocorrência domiciliar — ${nomeTipo[tipo]}${tipo==='Dor'&&dor!=null?` (${dor}/10)`: ''}: ${descricao}`.slice(0,200),criado.insertId]);
     await conn.execute(`INSERT INTO auditoria_acessos(tipo_ator,ator_id,paciente_id,acao,recurso,recurso_id)
       VALUES('Domiciliar',?,?,'Criou ocorrência','ocorrencias',?)`,[req.usuarioDomiciliar.id,pacienteId,String(criado.insertId)]);
     await conn.commit();res.status(201).json({id:criado.insertId,mensagem:'Relato registrado. A equipe poderá consultá-lo no painel, sem garantia de atendimento imediato.'});
@@ -111,7 +112,7 @@ rotasCuidadoMobile.patch('/checkins/:id',async(req,res,next)=>{
   try{
     conn=await banco.getConnection();await conn.beginTransaction();
     const [rows]=await conn.execute(`SELECT c.id,c.paciente_id,c.rotina_id,c.nivel_dor,c.observacoes_paciente
-      FROM checkins c JOIN vinculos_cuidado v ON v.paciente_id=c.paciente_id AND v.usuario_id=?
+      FROM checkins c JOIN pacientes p ON p.id=c.paciente_id AND p.status='Ativo' JOIN vinculos_cuidado v ON v.paciente_id=c.paciente_id AND v.usuario_id=?
       AND v.status='Ativo' AND v.pode_registrar=TRUE
       WHERE c.id=? AND c.registrado_por_usuario_id=? LIMIT 1 FOR UPDATE`,
       [req.usuarioDomiciliar.id,id,req.usuarioDomiciliar.id]);
@@ -138,6 +139,7 @@ rotasCuidadoMobile.patch('/checkins/:id',async(req,res,next)=>{
        WHERE checkin_id=? AND rotina_item_id=?`,[
         item.situacao==='Realizado',item.situacao,item.motivo_nao_realizacao||null,id,item.rotina_item_id]);
     }
+    await registrarAlertaDor(conn,{checkinId:id,pacienteId:original.paciente_id,dor,dorAnterior:original.nivel_dor});
     await conn.commit();res.json({mensagem:'Check-in corrigido. A versão anterior foi preservada no histórico de alterações.'});
   }catch(e){if(conn)await conn.rollback();next(e);}finally{conn?.release();}
 });
@@ -155,6 +157,7 @@ rotasCuidadoMobile.patch('/medicamentos/registros/:id',async(req,res,next)=>{
       DATE_FORMAT(rm.data_programada,'%Y-%m-%d') AS data_programada,
       DATE_FORMAT(rm.data_hora_real,'%Y-%m-%d %H:%i:%s') AS horario_real_anterior
       FROM registros_medicamentos rm
+      JOIN pacientes p ON p.id=rm.paciente_id AND p.status='Ativo'
       JOIN vinculos_cuidado v ON v.paciente_id=rm.paciente_id AND v.usuario_id=? AND v.status='Ativo'
       AND v.pode_registrar=TRUE AND v.pode_ver_medicamentos=TRUE
       WHERE rm.id=? AND rm.usuario_domiciliar_id=? LIMIT 1 FOR UPDATE`,

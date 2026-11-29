@@ -1,11 +1,12 @@
 const express = require('express');
 const bcrypt = require('bcryptjs'); // Implementacao bcrypt ja usada pelo projeto.
-const { createHash } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const banco = require('../banco/conexao');
 const { exigirAcessoDomiciliar } = require('../intermediarios/acesso-domiciliar');
 const { buscarVinculosAtivos, prepararSessaoDomiciliar } = require('../services/sessao-domiciliar');
 const { idPositivo, emailValido, inteiroEntre, requisicaoInvalida } = require('../utilitarios/validacao');
 
+const {registrarAlertaDor}=require('../services/alertas-dor');
 const rotasCuidado = express.Router();
 const tentativasLogin = new Map();
 const tokenHash = (valor) => createHash('sha256').update(valor).digest('hex');
@@ -18,13 +19,15 @@ function falhaConvite(resposta, status, codigo, mensagem) {
   return resposta.status(status).json({ codigo, erro: mensagem });
 }
 
+rotasCuidado.post('/convite-status',async(req,res,next)=>{const codigo=req.body?.codigo_convite;if(!codigoValido(codigo))return requisicaoInvalida(res,'Código inválido.');try{const [rows]=await banco.execute(`SELECT modo,CASE WHEN revogado_em IS NOT NULL THEN 'Revogado' WHEN usado_em IS NOT NULL THEN 'Utilizado' WHEN expira_em<=NOW() THEN 'Expirado' ELSE 'Pendente' END AS status FROM convites_cuidado WHERE token_hash=?`,[tokenHash(codigo.trim().toLowerCase())]);if(!rows.length)return res.status(404).json({erro:'Convite não encontrado.'});res.json(rows[0]);}catch(e){next(e);}});
 // Montado em /api/cuidado; o caminho externo e POST /api/cuidado/ativar.
 rotasCuidado.post('/ativar', async (req, res, next) => {
   // Mantem compatibilidade com convites antigos (?convite=) e aceita codigo_convite.
   const codigo = req.body?.codigo_convite ?? req.body?.convite;
-  const senha = req.body?.senha;
-  if (!codigoValido(codigo) || typeof senha !== 'string' || senha.length < 10 || senha.length > 128) {
-    return requisicaoInvalida(res, 'Informe um codigo hexadecimal valido e uma senha de 10 a 128 caracteres.');
+  const dispositivo = req.body?.dispositivo === true;
+  const senha = dispositivo ? randomBytes(32).toString('hex') : req.body?.senha;
+  if (!codigoValido(codigo) || typeof senha !== 'string' || senha.length < 10 || Buffer.byteLength(senha,'utf8') > 72) {
+    return requisicaoInvalida(res, 'Informe um codigo hexadecimal valido e uma senha de pelo menos 10 caracteres e no máximo 72 bytes.');
   }
 
   let conexao;
@@ -35,7 +38,7 @@ rotasCuidado.post('/ativar', async (req, res, next) => {
 
     // O FOR UPDATE impede duas ativacoes concorrentes do mesmo convite.
     const [convites] = await conexao.execute(`
-      SELECT id, paciente_id, nome_convidado, email, papel, usado_em,
+      SELECT id, paciente_id, nome_convidado, email, papel, usado_em, revogado_em, modo,
              (expira_em <= NOW()) AS expirado
         FROM convites_cuidado
        WHERE token_hash = ? LIMIT 1 FOR UPDATE
@@ -45,6 +48,14 @@ rotasCuidado.post('/ativar', async (req, res, next) => {
       await conexao.rollback();
       return falhaConvite(res, 400, 'CONVITE_INVALIDO', 'Convite nao encontrado. Verifique o codigo recebido.');
     }
+    if (convite.revogado_em) {
+      await conexao.rollback();return falhaConvite(res,410,'CONVITE_REVOGADO','Este convite foi revogado. Peça outro à equipe.');
+    }
+    if ((convite.modo==='Dispositivo') !== dispositivo) {
+      await conexao.rollback();return falhaConvite(res,400,'MODO_CONVITE','Selecione o tipo de acesso indicado pela equipe.');
+    }
+    const [pacientesAtivos]=await conexao.execute("SELECT id FROM pacientes WHERE id=? AND status='Ativo'",[convite.paciente_id]);
+    if(!pacientesAtivos.length){await conexao.rollback();return falhaConvite(res,410,'CONVITE_INATIVO','Paciente indisponível.');}
     if (convite.usado_em) {
       await conexao.rollback();
       return falhaConvite(res, 409, 'CONVITE_UTILIZADO', 'Este convite ja foi utilizado. Entre com seu e-mail e senha.');
@@ -65,15 +76,15 @@ rotasCuidado.post('/ativar', async (req, res, next) => {
 
     const senhaHash = await bcrypt.hash(senha, 12);
     const [criado] = await conexao.execute(
-      'INSERT INTO usuarios_domiciliares (nome, email, senha_hash) VALUES (?, ?, ?)',
-      [convite.nome_convidado, convite.email, senhaHash]
+      'INSERT INTO usuarios_domiciliares (nome, email, senha_hash, modo) VALUES (?, ?, ?, ?)',
+      [convite.nome_convidado, convite.email, senhaHash, convite.modo]
     );
     await conexao.execute(`
       INSERT INTO vinculos_cuidado (usuario_id, paciente_id, papel, status)
       VALUES (?, ?, ?, 'Ativo')
     `, [criado.insertId, convite.paciente_id, convite.papel]);
-    await conexao.execute('UPDATE convites_cuidado SET usado_em = NOW() WHERE id = ?', [convite.id]);
-    const usuario = { id: criado.insertId, nome: convite.nome_convidado, email: convite.email };
+    await conexao.execute('UPDATE convites_cuidado SET usado_em = NOW(), token_cifrado=NULL WHERE id = ?', [convite.id]);
+    const usuario = { id: criado.insertId, nome: convite.nome_convidado, email: convite.email, modo:convite.modo };
     const vinculos = await buscarVinculosAtivos(conexao, usuario.id);
     await conexao.commit();
 
@@ -106,14 +117,14 @@ rotasCuidado.post('/login', async (req, res, next) => {
 
   try {
     const [linhas] = await banco.execute(
-      'SELECT id, nome, email, senha_hash, ativo FROM usuarios_domiciliares WHERE email = ? LIMIT 1',
+      'SELECT id, nome, email, senha_hash, ativo, modo FROM usuarios_domiciliares WHERE email = ? LIMIT 1',
       [email]
     );
     const usuario = linhas[0];
     // Comparacao mesmo quando o e-mail nao existe dificulta enumeracao de contas.
     const hashFalso = '$2b$12$C6UzMDM.H6dfI/f/IKcEeOeG0C.BmT9T8xHlYfXLaZ5IrI0jOs5P6';
     const senhaCorreta = await bcrypt.compare(senha, usuario?.senha_hash || hashFalso);
-    if (!usuario?.ativo || !senhaCorreta) {
+    if (!usuario?.ativo || usuario.modo==='Dispositivo' || !senhaCorreta) {
       tentativasLogin.set(chave, {
         ate: agora + 15 * 60_000,
         contagem: (controle?.ate > agora ? controle.contagem : 0) + 1
@@ -133,7 +144,7 @@ rotasCuidado.get('/sessao', exigirAcessoDomiciliar, async (req, res, next) => {
   try {
     const vinculos = await buscarVinculosAtivos(banco, req.usuarioDomiciliar.id);
     res.json({
-      usuario: { ...req.usuarioDomiciliar, perfil: 'domiciliar' },
+      usuario: { id:req.usuarioDomiciliar.id,nome:req.usuarioDomiciliar.nome,email:req.usuarioDomiciliar.modo==='Dispositivo'?null:req.usuarioDomiciliar.email,modo:req.usuarioDomiciliar.modo,perfil:'domiciliar' },
       vinculos
     });
   } catch (erro) {
@@ -148,15 +159,15 @@ rotasCuidado.post('/aceitar-convite',exigirAcessoDomiciliar,async(req,res,next)=
   try{
     conn=await banco.getConnection();await conn.beginTransaction();
     const [rows]=await conn.execute(`SELECT id,paciente_id,papel,email FROM convites_cuidado
-      WHERE token_hash=? AND usado_em IS NULL AND expira_em>NOW() LIMIT 1 FOR UPDATE`,[tokenHash(codigo.trim().toLowerCase())]);
+      WHERE token_hash=? AND usado_em IS NULL AND revogado_em IS NULL AND modo='Conta' AND expira_em>NOW() LIMIT 1 FOR UPDATE`,[tokenHash(codigo.trim().toLowerCase())]);
     const convite=rows[0];
     if(!convite||convite.email.toLowerCase()!==req.usuarioDomiciliar.email.toLowerCase()){
       await conn.rollback();return res.status(403).json({erro:'Este convite não pertence à sua conta ou expirou.'});
     }
     await conn.execute(`INSERT INTO vinculos_cuidado(usuario_id,paciente_id,papel,status)
-      VALUES(?,?,?,'Ativo') ON DUPLICATE KEY UPDATE status='Ativo',papel=VALUES(papel)`,
+      VALUES(?,?,?,'Ativo') ON DUPLICATE KEY UPDATE status='Ativo',papel=VALUES(papel),revogado_em=NULL`,
       [req.usuarioDomiciliar.id,convite.paciente_id,convite.papel]);
-    await conn.execute('UPDATE convites_cuidado SET usado_em=NOW() WHERE id=?',[convite.id]);
+    await conn.execute('UPDATE convites_cuidado SET usado_em=NOW(),token_cifrado=NULL WHERE id=?',[convite.id]);
     await conn.commit();res.json({mensagem:'Paciente vinculado à sua conta.'});
   }catch(e){if(conn)await conn.rollback();next(e);}finally{conn?.release();}
 });
@@ -177,7 +188,7 @@ rotasCuidado.get('/meu-dia',exigirAcessoDomiciliar,async(req,res,next)=>{
     if(!rotinas.length)return res.json({rotinas:[],data:data_atual});
     const ids=rotinas.map(r=>r.rotina_id);
     const [itens]=await banco.query(`SELECT ri.id AS rotina_item_id,ri.rotina_id,e.nome,e.descricao,
-      ri.series,ri.repeticoes,ri.observacoes
+      ri.series,ri.repeticoes,ri.observacoes,ri.duracao_minutos
       FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id
       WHERE ri.rotina_id IN (${ids.map(()=>'?').join(',')}) AND (ri.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(CURDATE())+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),ri.dias_semana)>0) ORDER BY ri.id`,ids);
     const mapa=new Map();for(const rotina of rotinas)mapa.set(rotina.rotina_id,{...rotina,itens:[],medicamentos:[]});
@@ -242,6 +253,7 @@ rotasCuidado.post('/checkins',exigirAcessoDomiciliar,async(req,res,next)=>{
         VALUES(?,?,?,?,?,?)`,[gravado.insertId,item.id,rotinaId,marcados.get(item.id)==='Realizado',marcados.get(item.id),
         marcados.get(item.id)==='Parcial'?'Parcialmente realizado':null]);
     }
+    await registrarAlertaDor(conn,{checkinId:gravado.insertId,pacienteId:p[0].paciente_id,dor});
     await conn.commit();res.status(201).json({id:gravado.insertId,mensagem:'Check-in registrado. Seu fisioterapeuta poderá consultá-lo.'});
   }catch(e){if(conn)await conn.rollback();if(e.code==='ER_DUP_ENTRY')return res.status(409).json({erro:'Esta rotina já foi registrada hoje.'});next(e);}
   finally{conn?.release();}

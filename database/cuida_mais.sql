@@ -1,3 +1,5 @@
+-- ATENÇÃO: instalação NOVA, recria o banco. Após executar, aplique migracao_atualizacao.sql.
+-- Para banco existente NÃO execute este arquivo; use apenas a migração com backup.
 -- ============================================================================
 -- CUIDAR+ | ESQUEMA CONSOLIDADO PARA DESENVOLVIMENTO
 -- MySQL 8.0.16+ | base unica de desenvolvimento
