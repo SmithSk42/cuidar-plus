@@ -11,3 +11,71 @@
 
 /* Acessibilidade: controles grandes e foco visível no portal domiciliar. */
 .pc-app button:not(.pc-icone-botao),.pc-app input:not([type=checkbox]),.pc-app select{min-height:44px}.pc-app :focus-visible{outline:3px solid #007d72;outline-offset:3px}.pc-app .pc-form label{font-size:16px}.pc-app .pc-form input,.pc-app select,.pc-app textarea{font-size:16px}.pc-app .pc-icone-botao{min-width:44px;min-height:44px}.pc-app .pc-instalacao{display:grid;gap:10px}.pc-ouvir{padding:9px 13px;border:1px solid #9bc9bd;border-radius:10px;color:#075e53;background:#eefaf5;font-size:15px}.pc-app .pc-escala-botoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:5px}.pc-app .pc-tres-opcoes button{overflow-wrap:anywhere;min-width:0}.pc-app p,.pc-app h1,.pc-app h2,.pc-app h3{overflow-wrap:anywhere}@media(max-width:420px){.pc-app .pc-tres-opcoes{grid-template-columns:1fr}.pc-app .pc-tres-opcoes button{width:100%;font-size:15px}.pc-app .pc-miolo{padding-left:12px;padding-right:12px}}
+
+/* Portal do cuidador: mobile primeiro, com área de trabalho mais ampla no computador. */
+.pc-portal-autenticado{--pc-cinza:#415761;font-size:16px}
+.pc-portal-autenticado .pc-miolo{max-width:680px}
+.pc-portal-autenticado .pc-pagina{gap:16px}
+.pc-portal-autenticado .pc-card{border-color:#dfe9e6;box-shadow:0 4px 18px #173a4308}
+.pc-portal-autenticado .pc-saudacao-nova{background:linear-gradient(145deg,#00685f,#07554e);color:#fff;border:0;gap:12px;padding:22px}
+.pc-saudacao-nova .pc-eyebrow,.pc-saudacao-nova p{color:#e2f4ef}
+.pc-saudacao-linha{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pc-saudacao-nova .pc-eyebrow{font-size:12px}
+.pc-papel{font-size:12px;font-weight:700;border:1px solid #ffffff55;border-radius:30px;padding:4px 10px;color:#fff}
+.pc-paciente-atual{display:flex;align-items:center;gap:12px;padding:13px;background:#ffffff15;border:1px solid #ffffff30;border-radius:14px;min-width:0}
+.pc-paciente-atual>div{display:grid;gap:3px;min-width:0}
+.pc-paciente-atual small{font-size:13px;color:#e1f4ef}
+.pc-paciente-atual strong{font-size:18px;overflow-wrap:anywhere;color:white}
+.pc-paciente-avatar{display:grid;place-items:center;flex:0 0 44px;height:44px;background:#ffffff25;border-radius:13px;color:white}
+.pc-permissao{font-size:14px}
+.pc-progresso-novo .pc-progresso-cab{font-size:16px}
+.pc-progresso-novo .pc-progresso-cab strong{font-size:14px}
+.pc-progresso-novo small{font-size:13px;color:#4b6068}
+.pc-progresso-novo .pc-progresso-trilha{height:12px}
+.pc-proximo{display:flex;gap:10px;align-items:center;background:#f0f7f4;padding:12px;border-radius:12px;color:#075e53}
+.pc-proximo>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.pc-proximo strong{font-size:15px}
+.pc-acoes-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pc-acoes-cab h2{font-size:20px}
+.pc-atualizar{display:flex;align-items:center;gap:6px;color:#00685f;background:#e6f4ef;border-radius:12px;padding:8px 12px;font-weight:700!important;font-size:14px!important}
+.pc-acoes-novas{display:grid;grid-template-columns:1fr;gap:12px}
+.pc-acoes-novas .pc-acao-nova{min-height:112px;gap:13px;padding:16px;grid-template-columns:52px minmax(0,1fr) 20px}
+.pc-acoes-novas .pc-acao-nova strong{font-size:18px;line-height:1.25}
+.pc-acoes-novas .pc-acao-nova small{font-size:14px;line-height:1.4}
+.pc-acoes-novas .pc-acao-nova em{font-size:13px}
+.pc-acoes-novas .pc-acao-nova:hover{border-color:#79b6a9!important}
+.pc-acao-icone.neutro{background:#edf1f8;color:#435a79}
+.pc-acao-icone.alerta{background:#fce9e6;color:#a12b2b}
+.pc-acoes-novas .pc-acao-alerta{border-color:#e7bdb7!important;background:#fff9f8!important}
+.pc-acao-alerta strong{color:#982e2e}
+.pc-nota-dispositivo{display:flex;gap:9px;align-items:flex-start;font-size:14px;padding:0 4px}
+.pc-portal-autenticado .pc-seletor-paciente{padding:12px 15px;margin-bottom:16px;background:white;border:1px solid #dfe9e6;border-radius:14px;font-size:15px}
+.pc-portal-autenticado .pc-nav button{font-size:12px;min-height:58px}
+.pc-portal-autenticado .pc-lembrete,.pc-portal-autenticado .pc-form-correcao p{font-size:14px}
+.pc-portal-autenticado .pc-titulo-tela p{font-size:16px}
+.pc-portal-autenticado .pc-tres-opcoes button{font-size:15px;min-height:50px}
+.pc-portal-autenticado .pc-botao-principal,.pc-portal-autenticado .pc-botao-secundario{min-height:52px}
+@media(min-width:760px){
+  .pc-portal-autenticado .pc-miolo{max-width:980px;padding:28px 28px 118px}
+  .pc-portal-autenticado .pc-topo{padding-inline:max(24px,calc((100% - 924px)/2))}
+  .pc-inicio-novo{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  .pc-inicio-novo>*{grid-column:1/-1}
+  .pc-inicio-novo>.pc-saudacao-nova{grid-column:1;min-height:225px}
+  .pc-inicio-novo>.pc-progresso-novo{grid-column:2;align-content:center}
+  .pc-acoes-novas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pc-acoes-novas .pc-acao-alerta{grid-column:1/-1}
+  .pc-portal-autenticado .pc-nav{justify-content:center;gap:18px}
+  .pc-portal-autenticado .pc-nav button{max-width:160px;min-height:58px;font-size:14px}
+  .pc-portal-autenticado .pc-pagina:not(:has(.pc-inicio-novo)):not(.pc-inicio-novo){max-width:680px;width:100%;margin-inline:auto}
+}
+@media(max-width:370px){.pc-acoes-novas .pc-acao-nova{grid-template-columns:42px minmax(0,1fr) 18px;padding:12px;gap:10px}.pc-acoes-novas .pc-acao-nova strong{font-size:17px}.pc-portal-autenticado .pc-nav button{font-size:11px}.pc-portal-autenticado .pc-saudacao-nova{padding:16px}}
+/* Entrada domiciliar: mantém o formulário simples e não força a altura em telas pequenas. */
+.pc-login .pc-miolo{max-width:520px;padding:24px 16px 32px}
+.pc-login .pc-login-card{border-color:#dce8e4;box-shadow:0 12px 45px #0b514b12;gap:16px}
+.pc-login .pc-login-card h1{font-size:clamp(25px,6vw,32px)}
+.pc-login .pc-login-card p{font-size:16px;color:#415761}
+.pc-login .pc-login-card .pc-nota{font-size:14px;color:#415761}
+.pc-login .pc-login-card .pc-link{font-size:15px}
+.pc-login .pc-login-card .pc-botao-principal{min-height:54px}
+.pc-login .pc-login-card .pc-form input{min-height:52px}
+.pc-app .pc-icone-local{width:1em;height:1em;display:inline-block;vertical-align:middle;flex-shrink:0}

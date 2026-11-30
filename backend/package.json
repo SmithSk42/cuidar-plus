@@ -9,7 +9,8 @@
     "test": "node --test",
     "criar:fisioterapeuta": "node scripts/create-fisioterapeuta.js",
     "verificar:banco": "node scripts/verificar-banco.js",
-    "redefinir:senha-fisioterapeuta": "node scripts/redefinir-senha-fisioterapeuta.js"
+    "redefinir:senha-fisioterapeuta": "node scripts/redefinir-senha-fisioterapeuta.js",
+    "convite:profissional": "node scripts/convites-profissionais.js"
   },
   "keywords": [],
   "author": "",

@@ -1,6 +1,7 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter, Navigate, Route, Routes} from 'react-router-dom';
+import CadastroProfissional from './paginas/CadastroProfissional.jsx';
 import PortalAutenticacao from './PortalAutenticacao.jsx';
 import PortalCuidador from './paginas/PortalCuidador.jsx';
 import Dashboard from './paginas/Dashboard.jsx';
@@ -9,6 +10,7 @@ import './index.css';
 
 function Aplicacao(){return <BrowserRouter><Routes>
   <Route path="/" element={<Navigate to="/dashboard" replace/>}/>
+  <Route path="/cadastro-profissional" element={<CadastroProfissional/>}/>
   <Route path="/login" element={<PortalAutenticacao/>}/>
   <Route path="/dashboard" element={<PortalAutenticacao/>}/>
   <Route path="/acompanhamento" element={<PortalAutenticacao/>}/>

@@ -1,3 +1,4 @@
+import Icone from '../componentes/IconeCuidador.jsx';
 import { useEffect, useRef, useState } from 'react';
 
 /** Ativacao com codigo gerado pelo profissional; nome e e-mail vem do convite. */
@@ -24,7 +25,7 @@ export default function Ativacao({ codigo, aoAlterarCodigo, senha, aoAlterarSenh
         value={senha} onChange={e => aoAlterarSenha(e.target.value)} />
       <button className="pc-olhinho" type="button" aria-label={exibirSenha ? 'Ocultar senha' : 'Mostrar senha'}
         aria-pressed={exibirSenha} onClick={() => definirExibirSenha(valor => !valor)}>
-        <span className="material-symbols-outlined" aria-hidden="true">{exibirSenha ? 'visibility_off' : 'visibility'}</span>
+        <Icone nome={exibirSenha ? 'visibility_off' : 'visibility'}/>
       </button>
     </div>
     {erro && <div className={mostrarAcessoExistente ? 'pc-aviso-convite' : 'pc-erro'} role="alert">

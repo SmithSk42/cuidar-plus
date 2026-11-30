@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..');
 const read=arquivo=>fs.readFileSync(path.join(root,arquivo),'utf8');
 
 test('portal reutiliza as seis telas e informa de forma clara o uso do check-in',()=>{
- const ui=read('frontend/src/paginas/PortalCuidador.jsx');
+ const ui=read('frontend/src/paginas/PortalCuidador.jsx')+read('frontend/src/componentes/InicioCuidador.jsx');
  for(const titulo of ['Medicamentos de hoje','Exercícios de hoje','Como o paciente está hoje?','Relatar um problema','Registros anteriores','Olá,'])
   assert.ok(ui.includes(titulo),`Falta ${titulo}`);
  assert.match(ui,/Marque todos os exercícios antes de enviar o check-in/);

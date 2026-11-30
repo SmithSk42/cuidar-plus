@@ -1,0 +1,132 @@
+/* Ajustes exclusivos da tela de cadastro profissional. */
+.cp-cadastro-profissional .cp-login-formulario-conteudo {
+  padding-block: 24px;
+}
+
+.cp-cadastro-profissional .cp-login-campo input[readonly] {
+  color: #526966;
+  background: transparent;
+  cursor: default;
+}
+
+.cp-cadastro-profissional .cp-login-campo:has(input[readonly]) {
+  background: #edf4f2;
+}
+
+.cp-cadastro-profissional .cp-cadastro-nota {
+  font-size: 12px;
+  color: #53625e;
+  background: #eff4ff;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.cp-cadastro-profissional a.cp-cadastro-link {
+  color: white;
+  text-decoration: none;
+  margin-top: 18px;
+}
+
+.cp-cadastro-profissional .cp-login-campo:focus-within {
+  outline: 2px solid #008378;
+  outline-offset: 2px;
+}
+
+@media (min-width: 801px) {
+  .cp-cadastro-profissional .cp-login-painel {
+    padding: clamp(16px, 2.5vh, 28px) clamp(24px, 4vw, 64px);
+  }
+
+  .cp-cadastro-profissional .cp-login-apresentacao {
+    padding-block: clamp(24px, 4vh, 48px);
+  }
+
+  .cp-cadastro-profissional .cp-login-formulario-conteudo {
+    padding-block: 0;
+  }
+
+  .cp-cadastro-profissional .cp-login-formulario-conteudo h2 {
+    font-size: clamp(24px, 2vw, 30px);
+    margin: 10px 0 5px;
+  }
+
+  .cp-cadastro-profissional .cp-login-introducao {
+    margin-bottom: 14px;
+    line-height: 1.5;
+  }
+
+  .cp-cadastro-profissional .cp-login-form {
+    gap: 5px;
+  }
+
+  .cp-cadastro-profissional .cp-login-form > label:not(:first-child) {
+    margin-top: 3px;
+  }
+
+  .cp-cadastro-profissional .cp-login-campo {
+    min-height: 42px;
+    border-radius: 10px;
+  }
+
+  .cp-cadastro-profissional .cp-login-campo input {
+    padding-block: 9px;
+  }
+
+  .cp-cadastro-profissional .cp-login-entrar {
+    min-height: 44px;
+    margin-top: 4px;
+  }
+
+  .cp-cadastro-profissional .cp-login-acesso-paciente {
+    margin-top: 12px;
+  }
+
+  .cp-cadastro-profissional .cp-login-rodape {
+    padding-top: 12px;
+  }
+
+  .cp-cadastro-profissional .cp-login-conteudo-marca {
+    padding-block: 20px;
+  }
+
+  .cp-cadastro-profissional .cp-login-recursos {
+    margin-top: 24px;
+  }
+}
+
+/* Em telas baixas, compacta sem esconder campos ou mensagens. */
+@media (min-width: 801px) and (max-height: 720px) {
+  .cp-cadastro-profissional .cp-login-painel {
+    padding-block: 14px;
+  }
+
+  .cp-cadastro-profissional .cp-login-form {
+    gap: 4px;
+  }
+
+  .cp-cadastro-profissional .cp-login-form > label:not(:first-child) {
+    margin-top: 2px;
+  }
+
+  .cp-cadastro-profissional .cp-login-introducao {
+    margin-bottom: 10px;
+  }
+
+  .cp-cadastro-profissional .cp-cadastro-nota {
+    padding: 7px 10px;
+    margin-top: 2px;
+  }
+
+  .cp-cadastro-profissional .cp-login-rodape {
+    padding-top: 8px;
+  }
+}
+
+/* No celular, mantém a rolagem natural e os campos confortáveis. */
+@media (max-width: 800px) {
+  .cp-cadastro-profissional .cp-login-formulario-conteudo {
+    padding-block: 32px;
+  }
+}

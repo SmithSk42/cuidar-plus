@@ -6,6 +6,7 @@ const cors = require('cors');
 
 const banco = require('./src/banco/conexao');
 const { verificarEstrutura } = require('./src/banco/verificar-estrutura');
+const { rotasConvitesProfissionais } = require('./src/rotas/convites-profissionais');
 const { rotasAutenticacao } = require('./src/rotas/autenticacao');
 const { rotasDashboard } = require('./src/rotas/dashboard');
 const { rotasPacientes } = require('./src/rotas/pacientes');
@@ -55,6 +56,7 @@ aplicacao.get('/api/saude', async (_req, res, next) => {
 });
 
 aplicacao.use('/api', rotasAutenticacao);
+aplicacao.use('/api/convites-profissionais', rotasConvitesProfissionais);
 aplicacao.use('/api/dashboard', rotasDashboard);
 aplicacao.use('/api/pacientes', rotasPacientes);
 aplicacao.use('/api/rotinas', rotasRotinas);

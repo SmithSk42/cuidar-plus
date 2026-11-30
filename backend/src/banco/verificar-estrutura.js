@@ -1,6 +1,7 @@
 /** Verifica estrutura SQL ANTES de iniciar a API. Não expõe segredos. */
 const tabelasObrigatorias = [
   "fisioterapeutas",
+  "convites_profissionais",
   "pacientes",
   "exercicios",
   "rotinas",
@@ -30,7 +31,8 @@ const tabelasObrigatorias = [
   "correcoes_medicamentos"
 ];
 const colunasObrigatorias = {
-  fisioterapeutas: ['id','nome','email','senha_hash','ativo'],
+  fisioterapeutas: ['id','nome','crefito','email','senha_hash','ativo'],
+  convites_profissionais: ['id','email','token_hash','criado_em','expira_em','usado_em','revogado_em','fisioterapeuta_id'],
   pacientes: ['id','fisioterapeuta_id','nome','data_nascimento','patologia_principal','status'],
   rotinas: ['id','paciente_id','fisioterapeuta_id','titulo','data_inicio','data_fim','status','dias_semana','substituida_por'],
   rotinas_itens: ['id','rotina_id','exercicio_id','series','repeticoes','dias_semana','duracao_minutos'],
@@ -70,7 +72,7 @@ async function verificarEstrutura(banco) {
   if (ausentes.length || colunasAusentes.length) {
     throw new Error(`Banco incompatível com a API. Tabelas ausentes: ${ausentes.join(', ')||'nenhuma'}. `+
       `Colunas ausentes: ${colunasAusentes.join(', ')||'nenhuma'}. `+
-      `Se o banco ja existe, execute as migrações necessárias (incluindo database/migracao_atualizacao.sql) com backup.`);
+      `Se o banco ja existe, execute as migrações necessárias (incluindo database/migracao_atualizacao.sql e database/migracao_convites_profissionais.sql) com backup.`);
   }
   const [v] = await banco.query(`SELECT TABLE_NAME FROM information_schema.VIEWS
     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('vw_dashboard_pacientes','vw_resumo_medicamentos')`);
