@@ -15,3 +15,36 @@
 .ac-rotina-medicamento-titulo .material-symbols-outlined{font-size:17px}
 .ac-rotina-medicamento small{font-size:12px;color:#3d4947;line-height:1.55}
 .ac-rotina-medicamento small b{font-weight:650}
+
+/* Estrutura única para todas as operações de acompanhamento. */
+html:has(.ac-app){scrollbar-gutter:stable;}
+.ac-app .ac-miolo{max-width:1600px;width:100%;}
+.ac-app .ac-layout{grid-template-columns:minmax(240px,270px) minmax(0,1fr);align-items:start;}
+.ac-app .ac-editor{padding:18px;min-width:0;min-height:680px;}
+.ac-app .ac-pacientes{overflow-wrap:anywhere;padding:20px;}
+.ac-pacientes .ac-botao-sec{white-space:normal;max-width:100%;}
+.ac-app .ac-abas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:18px;}
+.ac-app .ac-abas button{min-height:44px;padding:10px 8px;}
+.ac-editor .ac-painel,.ac-editor .acesso-domiciliar{border:1px solid #dce9ff;border-radius:14px;padding:24px;min-height:590px;min-width:0;}
+.ac-editor .ac-painel{display:flex;flex-direction:column;}
+.ac-editor .ac-painel-topo{display:flex;align-items:center;gap:12px;margin-bottom:22px;}
+.ac-editor .ac-painel-icone{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:#89f5e7;color:#00685f;}
+.ac-editor .ac-painel-topo h2,.ac-editor .acesso-domiciliar h2{font-size:20px;margin:0;line-height:1.3;}
+.ac-editor .ac-painel-topo p,.ac-editor .acesso-domiciliar header p{font-size:12px;margin:3px 0 0;color:#536964;}
+.ac-editor .ac-painel-rodape{margin-top:auto;padding-top:16px;border-top:1px solid #dce9ff;display:flex;justify-content:flex-end;}
+.ac-editor .acesso-domiciliar{align-content:start;}
+.ac-editor .acesso-domiciliar header{min-height:40px;}
+.ac-editor .acesso-domiciliar header>div{flex:1;min-width:0;}
+.ac-editor .acesso-domiciliar .ad-form{grid-template-columns:repeat(2,minmax(0,1fr));}
+.ac-editor .ad-form>p,.ac-editor .ad-form>.ad-check,.ac-editor .ad-form>button{grid-column:1/-1;}
+.ac-editor .ad-form>button{justify-self:end;}
+@media(max-width:850px){.ac-app .ac-layout{grid-template-columns:minmax(0,1fr);}.ac-app .ac-editor{min-height:0;}}
+@media(max-width:520px){.ac-app .ac-editor{padding:12px;}.ac-editor .ac-painel,.ac-editor .acesso-domiciliar{padding:14px;min-height:0;}.ac-editor .acesso-domiciliar .ad-form{grid-template-columns:1fr;}.ac-app .ac-abas button{font-size:12px;}.ac-app .ac-pacientes{padding:17px;}}
+
+/* Cabeçalho compacto, alinhado à mesma largura do conteúdo. */
+.ac-app .ac-topo{padding:10px max(22px,calc((100% - 1556px)/2));gap:16px;}
+.ac-app .ac-topo .ac-titulo-topo{font-size:15px;font-weight:600;color:#50625f;margin:0;flex:1;min-width:0;padding-left:16px;border-left:1px solid #dce6ec;line-height:1.4;}
+.ac-app .ac-topo .ac-marca,.ac-app .ac-topo nav{flex-shrink:0;}
+.ac-app .ac-miolo{padding-top:16px;}
+@media(max-width:850px){.ac-app .ac-topo{gap:10px;padding:10px 16px;}.ac-app .ac-topo .ac-titulo-topo{order:3;flex-basis:100%;padding:0;border:0;font-size:14px;}.ac-app .ac-miolo{padding-top:12px;}}
+@media(max-width:520px){.ac-app .ac-topo{padding:8px 12px;}.ac-app .ac-topo nav{gap:6px;}.ac-app .ac-topo nav a,.ac-app .ac-topo nav button{padding:7px 9px;}.ac-app .ac-topo .ac-marca{gap:6px;}.ac-app .ac-topo .ac-marca b{font-size:18px;}}

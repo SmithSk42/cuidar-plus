@@ -1,0 +1,3 @@
+Adicione ao frontend/.env.local (sem apagar outras variáveis):
+VITE_ORIGEM_PUBLICA=https://SEU-ENDERECO.trycloudflare.com
+Sem barra final. Reinicie apenas o frontend; se usar build, gere novo build. Atualize a variável se mudar o túnel. Não inclua tokens. A prévia depende do WhatsApp.

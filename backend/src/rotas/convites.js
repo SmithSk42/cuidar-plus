@@ -8,16 +8,25 @@ const {cifrar,decifrar}=require('../utilitarios/seguranca-convite');
 const rotasConvites=express.Router();
 const hashToken=codigo=>createHash('sha256').update(codigo).digest('hex');
 const base='/pacientes/:pacienteId';
-async function autorizar(conn,req){const [p]=await conn.execute('SELECT id,status FROM pacientes WHERE id=? AND fisioterapeuta_id=?',[idPositivo(req.params.pacienteId)||0,req.usuario.id]);return p[0];}
+async function autorizar(conn,req){const [p]=await conn.execute('SELECT id,status,nome,telefone,nome_familiar,telefone_familiar FROM pacientes WHERE id=? AND fisioterapeuta_id=?',[idPositivo(req.params.pacienteId)||0,req.usuario.id]);return p[0];}
 function novoCodigo(){const codigo=randomBytes(32).toString('hex');return {codigo,hash:hashToken(codigo),cifra:cifrar(codigo)};}
 rotasConvites.get(base+'/convites',exigirAutenticacao,async(req,res,next)=>{try{
-  if(!await autorizar(banco,req))return res.status(404).json({erro:'Paciente não encontrado.'});
+  const paciente=await autorizar(banco,req);
+  if(!paciente)return res.status(404).json({erro:'Paciente não encontrado.'});
   const origem=obterOrigemConvite(req);
   const [convites]=await banco.execute(`SELECT id,nome_convidado,email,papel,modo,expira_em,usado_em,revogado_em,token_cifrado,
     CASE WHEN revogado_em IS NOT NULL THEN 'Revogado' WHEN usado_em IS NOT NULL THEN 'Utilizado' WHEN expira_em<=NOW() THEN 'Expirado' ELSE 'Pendente' END AS status
     FROM convites_cuidado WHERE paciente_id=? AND fisioterapeuta_id=? ORDER BY id DESC LIMIT 100`,[req.params.pacienteId,req.usuario.id]);
   const [vinculos]=await banco.execute(`SELECT v.id,v.papel,v.status,v.criado_em,u.nome,u.email,u.modo FROM vinculos_cuidado v JOIN usuarios_domiciliares u ON u.id=v.usuario_id WHERE v.paciente_id=? ORDER BY v.id DESC`,[req.params.pacienteId]);
-  res.json({login:origem+'/cuidado',convites:convites.map(({token_cifrado,email,...c})=>{const codigo=c.status==='Pendente'&&token_cifrado?decifrar(token_cifrado):null;return {...c,email:c.modo==='Conta'?email:null,link:codigo?origem+'/cuidado#convite='+codigo:null};}),vinculos:vinculos.map(v=>({...v,email:v.modo==='Conta'?v.email:null}))});
+  const normalizarNome=nome=>String(nome||'').trim().normalize('NFC').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
+  const telefoneConvidado=c=>{
+    const nome=normalizarNome(c.nome_convidado);
+    if(!nome)return null;
+    if(c.papel==='Paciente'&&nome===normalizarNome(paciente.nome))return paciente.telefone;
+    if(c.papel==='Cuidador'&&nome===normalizarNome(paciente.nome_familiar))return paciente.telefone_familiar;
+    return null;
+  };
+  res.json({login:origem+'/cuidado',convites:convites.map(({token_cifrado,email,...c})=>{const codigo=c.status==='Pendente'&&token_cifrado?decifrar(token_cifrado):null;return {...c,telefone:c.status==='Pendente'?telefoneConvidado(c):null,email:c.modo==='Conta'?email:null,link:codigo?origem+'/cuidado#convite='+codigo:null};}),vinculos:vinculos.map(v=>({...v,email:v.modo==='Conta'?v.email:null}))});
 }catch(e){next(e);}});
 rotasConvites.post(base+'/convites',exigirAutenticacao,async(req,res,next)=>{
   const pacienteId=idPositivo(req.params.pacienteId),nome=texto(req.body?.nome,100),papel=req.body?.papel,autorizadoPor=texto(req.body?.autorizado_por,100);

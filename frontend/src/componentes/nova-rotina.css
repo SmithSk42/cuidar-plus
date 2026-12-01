@@ -145,3 +145,23 @@
 @media(max-width:380px){.nr-fundo{padding:4px;}.nr-modal{height:calc(100dvh - 8px);max-height:calc(100dvh - 8px)!important;}.nr-parametros{gap:5px;}.nr-parametros .nr-campo{padding:6px;}.nr-med-parametros{grid-template-columns:repeat(2,minmax(0,1fr));}.nr-med-parametros .nr-campo:last-child{grid-column:1/-1;}.nr-dias-botoes{gap:4px;}.nr-modal .nr-dia{width:29px;height:29px;}.nr-abas{gap:10px;}.nr-topo-identidade{gap:7px;}.nr-card-acoes{gap:0;}.nr-card-acoes .nr-icone-botao{width:25px;}.nr-catalogo-lista{max-height:190px;}.nr-metadados .nr-campo>span{font-size:10px;}.nr-resumo-icone{display:none;}}
 @media(max-height:540px) and (min-width:701px){.nr-fundo{padding:6px;}.nr-modal{height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)!important;}.nr-topo{padding:8px 16px;}.nr-topo p,.nr-dica{display:none;}.nr-metadados{padding:5px;margin-bottom:4px;}.nr-metadados .nr-campo{padding:4px 8px;}.nr-rodape{padding:8px 16px;}}
 @media(prefers-reduced-motion:reduce){.nr-modal button{transition:none;}}
+
+/* Editor incorporado à página de acompanhamento, sem sobreposição. */
+.nr-modal.nr-embutido{height:auto;max-height:none!important;max-width:none!important;box-shadow:none;border-radius:14px!important;border:1px solid #dce9ff;overflow:hidden;container-type:inline-size;}
+.nr-embutido .nr-form-campos,.nr-embutido .nr-colunas{overflow:visible;}
+.nr-embutido .nr-colunas{min-height:360px;}
+.nr-embutido .nr-catalogo-lista{max-height:580px;flex:none;}
+.nr-embutido .nr-itens{overflow:visible;}
+.nr-embutido .nr-rodape{border-top:1px solid #dce9ff;}
+.ac-app .nr-embutido :is(h2,h3,h4,h5,p){margin:0;}
+.ac-app .nr-embutido .nr-topo p{margin-top:3px;}
+.ac-app .nr-embutido .nr-campo :is(input,select,textarea){border:0;border-radius:0;background:transparent;padding:0;outline-offset:2px;}
+.ac-app .nr-embutido .nr-busca input{border:0;background:transparent;padding:0;}
+@container (max-width: 780px){.nr-embutido .nr-metadados{grid-template-columns:repeat(2,minmax(0,1fr));}.nr-embutido .nr-colunas{grid-template-columns:1fr;display:grid;}.nr-embutido .nr-catalogo-lista{max-height:280px;}.nr-embutido .nr-rodape-linha{flex-wrap:wrap;}.nr-embutido .nr-rodape-acoes{flex-wrap:wrap;}.nr-embutido .nr-dias-resumo{margin-top:0;text-align:left;padding-left:0;}}
+@container (max-width: 420px){.nr-embutido .nr-metadados,.nr-embutido .nr-prescritor,.nr-embutido .nr-med-parametros{grid-template-columns:1fr;}.nr-embutido .nr-contexto,.nr-embutido .nr-itens,.nr-embutido .nr-catalogo,.nr-embutido .nr-rodape{padding:10px;}.nr-embutido .nr-rodape-acoes{width:100%;}.nr-embutido .nr-rodape-acoes button{white-space:normal;}}
+
+/* Altura mínima consistente; listas crescem sem alterar a largura da página. */
+.ac-editor .nr-modal.nr-embutido{min-height:590px;}
+.ac-editor .nr-embutido .nr-colunas{min-height:360px;}
+.ac-editor .nr-embutido .nr-rodape{margin-top:auto;}
+@media(max-width:520px){.ac-editor .nr-modal.nr-embutido{min-height:0;}.ac-editor .nr-embutido .nr-colunas{min-height:0;}}
