@@ -93,10 +93,16 @@ CREATE TABLE rotinas (
     titulo VARCHAR(100) NOT NULL,
     data_inicio DATE NOT NULL,
     data_fim DATE NULL,
-    status ENUM('Ativa', 'Concluida', 'Cancelada') NOT NULL DEFAULT 'Ativa',
+    status ENUM('Ativa', 'Concluida', 'Cancelada', 'Substituida') NOT NULL DEFAULT 'Ativa',
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     dias_semana SET('Seg','Ter','Qua','Qui','Sex','Sab','Dom') NULL COMMENT 'NULL = todos os dias; na API atual, rotinas sao diarias',
     substituida_por INT NULL,
+    rotina_origem_id INT NULL,
+    versao INT UNSIGNED NOT NULL DEFAULT 1,
+    revisao INT UNSIGNED NOT NULL DEFAULT 1,
+    CONSTRAINT uk_rotina_origem_versao UNIQUE (rotina_origem_id, versao),
+    CONSTRAINT fk_rotina_origem_mesmo_paciente FOREIGN KEY (rotina_origem_id, paciente_id)
+        REFERENCES rotinas(id, paciente_id) ON DELETE RESTRICT,
 
     CONSTRAINT uk_rotina_id_paciente UNIQUE (id, paciente_id),
     CONSTRAINT chk_rotina_datas CHECK (data_fim IS NULL OR data_fim >= data_inicio),
@@ -125,6 +131,7 @@ CREATE TABLE rotinas_itens (
     series INT NOT NULL DEFAULT 1 CHECK (series > 0),
     repeticoes INT NOT NULL DEFAULT 1 CHECK (repeticoes > 0),
     duracao_minutos SMALLINT UNSIGNED NULL,
+    ordem SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     observacoes VARCHAR(150) NULL,
     dias_semana SET('Seg','Ter','Qua','Qui','Sex','Sab','Dom') NULL COMMENT 'NULL = todos os dias',
 
@@ -226,6 +233,11 @@ CREATE TABLE checkins_itens (
     concluido BOOLEAN NOT NULL DEFAULT FALSE,
     resultado ENUM('Realizado','Parcial','Nao_Realizado') NULL,
     motivo_nao_realizacao VARCHAR(150) NULL,
+    snapshot_nome VARCHAR(100) NOT NULL,
+    snapshot_series INT NOT NULL,
+    snapshot_repeticoes INT NOT NULL,
+    snapshot_duracao_minutos SMALLINT UNSIGNED NULL,
+    snapshot_reconstituido BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (checkin_id, rotina_item_id),
     CONSTRAINT fk_checkin_item_checkin FOREIGN KEY (checkin_id) REFERENCES checkins(id) ON DELETE CASCADE,
     CONSTRAINT fk_checkin_item_rotina_item FOREIGN KEY (rotina_item_id) REFERENCES rotinas_itens(id) ON DELETE RESTRICT,
@@ -428,6 +440,11 @@ CREATE TABLE ocorrencias (
     ocorrido_em DATETIME NOT NULL,
     origem_registro ENUM('Aplicativo','Profissional','Telefone','Papel','WhatsApp') NOT NULL DEFAULT 'Aplicativo',
     status ENUM('Novo','Em_Analise','Encerrado') NOT NULL DEFAULT 'Novo',
+    gerada_por_alerta BOOLEAN NOT NULL DEFAULT FALSE,
+    descricao_analise VARCHAR(1000) NULL,
+    analisado_em DATETIME NULL,
+    descricao_encerramento VARCHAR(1000) NULL,
+    encerrado_em DATETIME NULL,
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_ocorrencia_intensidade CHECK (intensidade_dor IS NULL OR intensidade_dor BETWEEN 0 AND 10),
     CHECK (usuario_domiciliar_id IS NOT NULL OR fisioterapeuta_id IS NOT NULL),
@@ -556,6 +573,19 @@ CREATE TABLE autorizacoes_acesso (
 -- ==========================================
 
 DELIMITER //
+
+CREATE TRIGGER trg_checkins_itens_snapshot_imutavel
+BEFORE UPDATE ON checkins_itens
+FOR EACH ROW
+BEGIN
+    IF NOT (NEW.snapshot_nome <=> OLD.snapshot_nome)
+       OR NOT (NEW.snapshot_series <=> OLD.snapshot_series)
+       OR NOT (NEW.snapshot_repeticoes <=> OLD.snapshot_repeticoes)
+       OR NOT (NEW.snapshot_duracao_minutos <=> OLD.snapshot_duracao_minutos)
+       OR NOT (NEW.snapshot_reconstituido <=> OLD.snapshot_reconstituido) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Snapshot da prescricao nao pode ser alterado';
+    END IF;
+END //
 
 CREATE TRIGGER trg_checkins_after_insert
 AFTER INSERT ON checkins
@@ -713,17 +743,19 @@ SET @chk_carlos = (SELECT id FROM checkins WHERE paciente_id = @carlos AND data_
 SET @chk_juliana = (SELECT id FROM checkins WHERE paciente_id = @juliana AND data_registro = CURDATE());
 SET @chk_roberto = (SELECT id FROM checkins WHERE paciente_id = @roberto AND data_registro = CURDATE());
 
+UPDATE rotinas SET rotina_origem_id=id WHERE rotina_origem_id IS NULL;
+
 -- 7. Itens concluídos nos check-ins
-INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido)
-SELECT @chk_maria_hoje, id, @rot_maria, TRUE FROM rotinas_itens WHERE rotina_id = @rot_maria;
-INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido)
-SELECT @chk_maria_ontem, id, @rot_maria, (exercicio_id = @ex_joelho) FROM rotinas_itens WHERE rotina_id = @rot_maria;
-INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido)
-SELECT @chk_carlos, id, @rot_carlos, (exercicio_id = @ex_respiracao) FROM rotinas_itens WHERE rotina_id = @rot_carlos;
-INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido)
-SELECT @chk_juliana, id, @rot_juliana, FALSE FROM rotinas_itens WHERE rotina_id = @rot_juliana;
-INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido)
-SELECT @chk_roberto, id, @rot_roberto, TRUE FROM rotinas_itens WHERE rotina_id = @rot_roberto;
+INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido, snapshot_nome, snapshot_series, snapshot_repeticoes, snapshot_duracao_minutos)
+SELECT @chk_maria_hoje, ri.id, @rot_maria, TRUE, e.nome, ri.series, ri.repeticoes, ri.duracao_minutos FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id WHERE ri.rotina_id = @rot_maria;
+INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido, snapshot_nome, snapshot_series, snapshot_repeticoes, snapshot_duracao_minutos)
+SELECT @chk_maria_ontem, ri.id, @rot_maria, (exercicio_id = @ex_joelho), e.nome, ri.series, ri.repeticoes, ri.duracao_minutos FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id WHERE ri.rotina_id = @rot_maria;
+INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido, snapshot_nome, snapshot_series, snapshot_repeticoes, snapshot_duracao_minutos)
+SELECT @chk_carlos, ri.id, @rot_carlos, (exercicio_id = @ex_respiracao), e.nome, ri.series, ri.repeticoes, ri.duracao_minutos FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id WHERE ri.rotina_id = @rot_carlos;
+INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido, snapshot_nome, snapshot_series, snapshot_repeticoes, snapshot_duracao_minutos)
+SELECT @chk_juliana, ri.id, @rot_juliana, FALSE, e.nome, ri.series, ri.repeticoes, ri.duracao_minutos FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id WHERE ri.rotina_id = @rot_juliana;
+INSERT IGNORE INTO checkins_itens (checkin_id, rotina_item_id, rotina_id, concluido, snapshot_nome, snapshot_series, snapshot_repeticoes, snapshot_duracao_minutos)
+SELECT @chk_roberto, ri.id, @rot_roberto, TRUE, e.nome, ri.series, ri.repeticoes, ri.duracao_minutos FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id WHERE ri.rotina_id = @rot_roberto;
 
 -- 8. Alertas (já vinculando checkin_id da Juliana)
 INSERT INTO alertas (paciente_id, fisioterapeuta_id, checkin_id, nivel_urgencia, descricao, status)
@@ -779,6 +811,26 @@ SET @ocorrencia_juliana = (SELECT id FROM ocorrencias WHERE paciente_id = @julia
 UPDATE alertas SET ocorrencia_id = @ocorrencia_juliana
 WHERE paciente_id = @juliana AND descricao = '[TESTE] Dor elevada no check-in (9/10). Avaliar paciente.';
 
+-- Vincula também os demais alertas fictícios a ocorrências internas.
+-- Assim, todos os alertas pendentes de teste podem ser encerrados pelo fluxo de ocorrências.
+SET @alerta_carlos = (SELECT id FROM alertas WHERE paciente_id = @carlos
+    AND descricao = '[TESTE] Ausencia de check-ins recentes. Verificar adesao.');
+INSERT INTO ocorrencias (paciente_id, fisioterapeuta_id, tipo, descricao, ocorrido_em, origem_registro, gerada_por_alerta)
+SELECT paciente_id, fisioterapeuta_id, 'Outro', descricao, criado_em, 'Profissional', TRUE
+FROM alertas WHERE id = @alerta_carlos AND ocorrencia_id IS NULL AND status = 'Pendente';
+SET @ocorrencia_carlos = LAST_INSERT_ID();
+UPDATE alertas SET ocorrencia_id = @ocorrencia_carlos
+WHERE id = @alerta_carlos AND ocorrencia_id IS NULL AND status = 'Pendente';
+
+SET @alerta_roberto = (SELECT id FROM alertas WHERE paciente_id = @roberto
+    AND descricao = '[TESTE] Acompanhamento de mobilidade agendado.');
+INSERT INTO ocorrencias (paciente_id, fisioterapeuta_id, tipo, descricao, ocorrido_em, origem_registro, gerada_por_alerta)
+SELECT paciente_id, fisioterapeuta_id, 'Outro', descricao, criado_em, 'Profissional', TRUE
+FROM alertas WHERE id = @alerta_roberto AND ocorrencia_id IS NULL AND status = 'Pendente';
+SET @ocorrencia_roberto = LAST_INSERT_ID();
+UPDATE alertas SET ocorrencia_id = @ocorrencia_roberto
+WHERE id = @alerta_roberto AND ocorrencia_id IS NULL AND status = 'Pendente';
+
 INSERT INTO notificacoes (paciente_id, fisioterapeuta_id, alerta_id, titulo, mensagem, categoria)
 SELECT @juliana, @fisio_ana, id, '[TESTE] Novo relato', 'Existe uma ocorrencia para avaliacao profissional', 'Alerta'
 FROM alertas WHERE paciente_id = @juliana ORDER BY id DESC LIMIT 1;
@@ -809,3 +861,8 @@ UNION ALL SELECT 'ocorrencias', COUNT(*) FROM ocorrencias
 UNION ALL SELECT 'notificacoes', COUNT(*) FROM notificacoes;
 
 SELECT * FROM vw_dashboard_pacientes WHERE fisioterapeuta_id = @fisio_ana;
+
+-- Deve retornar zero em uma instalação nova com os dados fictícios acima.
+SELECT COUNT(*) AS alertas_pendentes_sem_ocorrencia
+FROM alertas
+WHERE status = 'Pendente' AND ocorrencia_id IS NULL;

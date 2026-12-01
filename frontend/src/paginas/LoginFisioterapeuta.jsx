@@ -1,3 +1,4 @@
+import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import { useState } from 'react';
 import './login-fisioterapeuta.css';
 
@@ -16,8 +17,8 @@ export default function LoginFisioterapeuta({ email, definirEmail, senha, defini
         <div className="cp-login-fundo" aria-hidden="true" />
         <div className="cp-login-topo">
           <div className="cp-login-marca">
-            <div className="cp-login-marca-icone"><Icone nome="favorite" /></div>
-            <div><strong>Cuidar+</strong><small>Fisioterapia &amp; Reabilitação Digital</small></div>
+            <LogoCuidar tamanho={48}/>
+            <div><strong>Cuidar+</strong><small>Cuidado além da clínica</small></div>
           </div>
           <span className="cp-login-identificacao"><Icone nome="shield" /> Portal profissional</span>
         </div>
@@ -30,11 +31,11 @@ export default function LoginFisioterapeuta({ email, definirEmail, senha, defini
             <div><span className="cp-login-recurso-icone"><Icone nome="verified_user" /></span><span><strong>Acesso individual</strong><small>Informações vinculadas ao profissional</small></span></div>
           </div>
         </div>
-        <div className="cp-login-rodape-marca"><Icone nome="health_and_safety" /> Cuidar+ · Acompanhamento fisioterapêutico</div>
+        <div className="cp-login-rodape-marca"><LogoCuidar tamanho={18}/> Cuidar+ · Acompanhamento fisioterapêutico</div>
       </section>
 
       <section className="cp-login-painel" aria-label="Entrar na plataforma">
-        <div className="cp-login-marca-mobile"><Icone nome="favorite" /><strong>Cuidar+</strong><span>Acesso Clínico</span></div>
+        <div className="cp-login-marca-mobile"><LogoCuidar tamanho={36}/><strong>Cuidar+</strong><span>Acesso Clínico</span></div>
         <div className="cp-login-formulario-conteudo">
           <span className="cp-login-etiqueta"><Icone nome="lock" /> Portal do Especialista</span>
           <h2>Bem-vindo de volta</h2>

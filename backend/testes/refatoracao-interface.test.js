@@ -35,9 +35,9 @@ teste('editor completo utiliza PUT com autorização, transação e versionament
  assert.match(rota,/fisioterapeuta_id=\?/);
  assert.match(rota,/beginTransaction\(\)/);
  assert.match(rota,/checkins WHERE rotina_id/);
- assert.match(rota,/UPDATE rotinas SET substituida_por=\?/);
- assert.match(rota,/UPDATE rotinas SET data_fim=/);
- assert.doesNotMatch(rota,/DELETE FROM rotinas_itens/);
+ assert.match(rota,/UPDATE rotinas SET status='Substituida',substituida_por=\?/);
+ assert.match(rota,/data_fim=GREATEST/);
+ assert.match(rota,/DELETE FROM rotinas_itens/);
  assert.match(rota,/await conexao\.commit\(\)/);
 });
 teste('banco consolidado possui relacionamentos de edição',()=>{

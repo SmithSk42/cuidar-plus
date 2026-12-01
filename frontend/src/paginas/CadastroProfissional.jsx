@@ -1,3 +1,4 @@
+import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { apiRequest } from '../servicos/api.js';
@@ -58,7 +59,7 @@ export default function CadastroProfissional() {
     <section className="cp-login-apresentacao" aria-label="Apresentação do Cuidar+">
       <div className="cp-login-fundo" aria-hidden="true" />
       <div className="cp-login-topo">
-        <div className="cp-login-marca"><div className="cp-login-marca-icone"><Icone nome="favorite" /></div><div><strong>Cuidar+</strong><small>Fisioterapia &amp; Reabilitação Digital</small></div></div>
+        <div className="cp-login-marca"><LogoCuidar tamanho={48}/><div><strong>Cuidar+</strong><small>Cuidado além da clínica</small></div></div>
         <span className="cp-login-identificacao"><Icone nome="shield" /> Portal profissional</span>
       </div>
       <div className="cp-login-conteudo-marca">
@@ -67,10 +68,10 @@ export default function CadastroProfissional() {
         <p>Organize as rotinas de reabilitação e acompanhe a evolução de seus pacientes em um único ambiente.</p>
         <div className="cp-login-recursos"><div><span className="cp-login-recurso-icone"><Icone nome="verified_user" /></span><span><strong>Acesso individual</strong><small>Cadastro profissional por convite</small></span></div></div>
       </div>
-      <div className="cp-login-rodape-marca"><Icone nome="health_and_safety" /> Cuidar+ · Acompanhamento fisioterapêutico</div>
+      <div className="cp-login-rodape-marca"><LogoCuidar tamanho={18}/> Cuidar+ · Acompanhamento fisioterapêutico</div>
     </section>
     <section className="cp-login-painel" aria-label="Cadastro profissional">
-      <div className="cp-login-marca-mobile"><Icone nome="favorite" /><strong>Cuidar+</strong><span>Cadastro profissional</span></div>
+      <div className="cp-login-marca-mobile"><LogoCuidar tamanho={36}/><strong>Cuidar+</strong><span>Cadastro profissional</span></div>
       <div className="cp-login-formulario-conteudo">
         <span className="cp-login-etiqueta"><Icone nome="lock" /> Convite profissional</span>
         <h2>{estado === 'concluido' ? 'Conta criada!' : 'Crie sua conta profissional'}</h2>

@@ -23,7 +23,7 @@ rotasDashboard.get('/',async(req,res,next)=>{
     ), esperado AS (
       SELECT p.id AS paciente_id,d.dia,r.id AS rotina_id,ri.id AS item_id
       FROM dias d JOIN pacientes p ON p.fisioterapeuta_id=? AND p.status='Ativo'
-      JOIN rotinas r ON r.paciente_id=p.id AND r.status='Ativa'
+      JOIN rotinas r ON r.paciente_id=p.id AND r.status IN ('Ativa','Substituida')
         AND r.data_inicio<=d.dia AND (r.data_fim IS NULL OR r.data_fim>=d.dia)
         AND (r.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(d.dia)+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),r.dias_semana)>0)
       JOIN rotinas_itens ri ON ri.rotina_id=r.id
@@ -49,7 +49,7 @@ rotasDashboard.get('/',async(req,res,next)=>{
     ), previstos AS (
       SELECT p.id AS paciente_id,r.id AS rotina_id,d.dia
       FROM dias d JOIN pacientes p ON p.fisioterapeuta_id=? AND p.status='Ativo'
-      JOIN rotinas r ON r.paciente_id=p.id AND r.status='Ativa'
+      JOIN rotinas r ON r.paciente_id=p.id AND r.status IN ('Ativa','Substituida')
         AND r.data_inicio<=d.dia AND (r.data_fim IS NULL OR r.data_fim>=d.dia)
         AND (r.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(d.dia)+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),r.dias_semana)>0)
       WHERE EXISTS(SELECT 1 FROM rotinas_itens ri WHERE ri.rotina_id=r.id

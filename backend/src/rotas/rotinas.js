@@ -7,6 +7,13 @@ rotasRotinas.use(exigirAutenticacao);
 const diasPermitidos=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'];
 function validarDias(dias){return Array.isArray(dias)&&dias.length>=1&&dias.length<=7&&new Set(dias).size===dias.length&&dias.every(d=>diasPermitidos.includes(d));}
 function normalizarDias(dias){return dias.length===7?null:dias.join(',');}
+function prescricaoIgual(anterior,novo){
+  const campos=['prescritor_nome','referencia_prescricao','orientacao_prescrita','dose_informada','via_administracao','frequencia_texto'];
+  const dias=v=>v==null?diasPermitidos.join(','):diasPermitidos.filter(d=>(Array.isArray(v)?v:String(v).split(',')).includes(d)).join(',');
+  const horariosAntigos=anterior.horarios.map(h=>`${h.horario}:${dias(h.dias_semana)}`).sort();
+  const horariosNovos=novo.horarios.map((h,i)=>`${h}:${dias(novo.dias_por_horario?.[i]||novo.dias_semana)}`).sort();
+  return campos.every(c=>String(anterior[c]||'').trim()===String(novo[c]||'').trim())&&JSON.stringify(horariosAntigos)===JSON.stringify(horariosNovos);
+}
 function horarioValido(h){return typeof h==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(h);}
 rotasRotinas.get('/exercicios',async(_req,res,next)=>{try{const [itens]=await banco.execute('SELECT id,nome,descricao,categoria FROM exercicios ORDER BY nome');res.json({exercicios:itens});}catch(e){next(e);}});
 rotasRotinas.post('/exercicios',async(req,res,next)=>{
@@ -25,7 +32,7 @@ rotasRotinas.post('/medicamentos',async(req,res,next)=>{
 rotasRotinas.get('/',async(req,res,next)=>{
   const paciente=idPositivo(req.query.paciente_id);if(!paciente)return requisicaoInvalida(res,'Informe paciente_id.');
   try{const [p]=await banco.execute('SELECT id FROM pacientes WHERE id=? AND fisioterapeuta_id=?',[paciente,req.usuario.id]);if(!p.length)return res.status(404).json({erro:'Paciente não encontrado.'});
-  const [rotinas]=await banco.execute(`SELECT r.id,r.titulo,CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,DATE_FORMAT(r.data_inicio,'%Y-%m-%d') AS data_inicio,DATE_FORMAT(r.data_fim,'%Y-%m-%d') AS data_fim,
+  const [rotinas]=await banco.execute(`SELECT r.id,r.titulo,r.versao,r.rotina_origem_id,r.revisao,CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,DATE_FORMAT(r.data_inicio,'%Y-%m-%d') AS data_inicio,DATE_FORMAT(r.data_fim,'%Y-%m-%d') AS data_fim,
   (SELECT COUNT(*) FROM rotinas_itens ri WHERE ri.rotina_id=r.id) AS total_exercicios,
   (SELECT COUNT(*) FROM rotinas_medicamentos rm WHERE rm.rotina_id=r.id) AS total_medicamentos FROM rotinas r WHERE r.paciente_id=? AND r.fisioterapeuta_id=? ORDER BY r.data_inicio DESC`,[paciente,req.usuario.id]);
   // Reúne os medicamentos e horários associados a cada rotina do profissional.
@@ -84,10 +91,11 @@ rotasRotinas.get('/',async(req,res,next)=>{
 });
 async function salvarRotina(req,res,next){
   const editar=req.params.rotinaId!==undefined;const rotinaId=editar?idPositivo(req.params.rotinaId):null;
-  if(editar&&(!rotinaId||(req.body?.medicamentos?.length&&req.body?.confirmou_prescricao!==true)))return requisicaoInvalida(res,'Confirme a prescrição e a rotina.');
+  if((editar&&!rotinaId)||(Array.isArray(req.body?.medicamentos)&&req.body.medicamentos.length&&req.body?.confirmou_prescricao!==true))return requisicaoInvalida(res,'Confirme a prescrição e a rotina.');
   const paciente=idPositivo(req.body?.paciente_id),titulo=texto(req.body?.titulo,100),inicio=req.body?.data_inicio,fim=req.body?.data_fim||null;
   const itens=req.body?.itens||[],medicamentos=req.body?.medicamentos||[];
-  if(!paciente||!titulo||!dataValida(inicio)||(fim&&(!dataValida(fim)||fim<inicio))||!Array.isArray(itens)||!Array.isArray(medicamentos)||itens.length>30||medicamentos.length>20||(!itens.length&&!medicamentos.length))return requisicaoInvalida(res,'Informe paciente, título, datas válidas e ao menos uma atividade.');
+  const preservarMedicamentos=editar&&req.body?.medicamentos===undefined;
+  if(!paciente||!titulo||!dataValida(inicio)||(fim&&(!dataValida(fim)||fim<inicio))||!Array.isArray(itens)||!Array.isArray(medicamentos)||itens.length>30||medicamentos.length>20||(!itens.length&&!medicamentos.length&&!preservarMedicamentos))return requisicaoInvalida(res,'Informe paciente, título, datas válidas e ao menos uma atividade.');
   const idsEx=new Set(),idsMed=new Set();
   for(const i of itens){const id=idPositivo(i?.exercicio_id);if(!id||idsEx.has(id)||!inteiroEntre(i.series,1,50)||!inteiroEntre(i.repeticoes,1,1000)||(i.duracao_minutos!=null&&!inteiroEntre(i.duracao_minutos,1,1440))||!validarDias(i.dias_semana)|| (i.observacoes&&!texto(i.observacoes,150)))return requisicaoInvalida(res,'Exercícios duplicados ou programação inválida.');idsEx.add(id);}
   for(const m of medicamentos){const id=idPositivo(m?.medicamento_id),horarios=m?.horarios;
@@ -101,29 +109,69 @@ async function salvarRotina(req,res,next){
     if(!p.length){await conexao.rollback();return res.status(404).json({erro:'Paciente ativo não encontrado.'});}
     if(idsEx.size){const lista=[...idsEx];const [a]=await conexao.query(`SELECT id FROM exercicios WHERE id IN (${lista.map(()=>'?').join(',')})`,lista);if(a.length!==lista.length){await conexao.rollback();return requisicaoInvalida(res,'Exercício inexistente.');}}
     if(idsMed.size){const lista=[...idsMed];const [a]=await conexao.query(`SELECT id FROM medicamentos WHERE id IN (${lista.map(()=>'?').join(',')})`,lista);if(a.length!==lista.length){await conexao.rollback();return requisicaoInvalida(res,'Medicamento inexistente.');}}
-    let inicioEfetivo=inicio;let antiga=null;
+    let inicioEfetivo=inicio, antiga=null, novaVersao=false, destino, versao=1, revisao=1;
+    let prescricoesAntigas=[];
     if(editar){
-      const [originais]=await conexao.execute(`SELECT id,status,DATE_FORMAT(data_inicio,'%Y-%m-%d') AS inicio,DATE_FORMAT(data_fim,'%Y-%m-%d') AS fim,dias_semana,substituida_por FROM rotinas WHERE id=? AND paciente_id=? AND fisioterapeuta_id=? FOR UPDATE`,[rotinaId,paciente,req.usuario.id]);antiga=originais[0];
-      const [[datas]]=await conexao.query("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS hoje,DATE_FORMAT(DATE_ADD(CURDATE(),INTERVAL 1 DAY),'%Y-%m-%d') AS amanha");
+      const [originais]=await conexao.execute(`SELECT id,status,versao,rotina_origem_id,revisao,DATE_FORMAT(data_inicio,'%Y-%m-%d') AS inicio,DATE_FORMAT(data_fim,'%Y-%m-%d') AS fim,dias_semana,substituida_por FROM rotinas WHERE id=? AND paciente_id=? AND fisioterapeuta_id=? FOR UPDATE`,[rotinaId,paciente,req.usuario.id]);antiga=originais[0];
+      const [[datas]]=await conexao.query("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS hoje");
       if(!antiga||antiga.status!=='Ativa'||antiga.substituida_por||(antiga.fim&&antiga.fim<datas.hoje)){await conexao.rollback();return res.status(409).json({erro:'Rotina encerrada ou não encontrada.'});}
-      const [[reg]]=await conexao.execute(`SELECT (SELECT COUNT(*) FROM checkins WHERE rotina_id=? AND data_registro=CURDATE())+(SELECT COUNT(*) FROM registros_medicamentos g JOIN rotinas_medicamentos rm ON rm.medicamento_paciente_id=g.medicamento_paciente_id WHERE rm.rotina_id=? AND g.data_programada=CURDATE()) AS hoje`,[rotinaId,rotinaId]);
-      const minimo=Number(reg.hoje)>0?datas.amanha:datas.hoje;
-      inicioEfetivo=[inicio,minimo].sort().at(-1);
-      if(fim&&fim<inicioEfetivo){await conexao.rollback();return requisicaoInvalida(res,'A data final deve incluir a nova data de início: '+inicioEfetivo);}
-      // Mantém os itens e prescrições antigos intactos. Fecha apenas a vigência.
-      if(antiga.inicio>=inicioEfetivo){await conexao.execute("UPDATE rotinas SET status='Cancelada' WHERE id=?",[rotinaId]);}
-      else{await conexao.execute('UPDATE rotinas SET data_fim=LEAST(COALESCE(data_fim,DATE_SUB(?,INTERVAL 1 DAY)),DATE_SUB(?,INTERVAL 1 DAY)) WHERE id=?',[inicioEfetivo,inicioEfetivo,rotinaId]);}
+      if(req.body?.revisao!==undefined&&Number(req.body.revisao)!==Number(antiga.revisao)){await conexao.rollback();return res.status(409).json({erro:'A rotina foi alterada. Reabra a edição para consultar a programação atual.'});}
+      // O bloqueio da rotina e do paciente serializa edição e check-in.
+      const [[reg]]=await conexao.execute("SELECT COUNT(*) AS total,DATE_FORMAT(MAX(data_registro),'%Y-%m-%d') AS ultimo FROM checkins WHERE rotina_id=?",[rotinaId]);
+      novaVersao=Number(reg.total)>0;
+      if(novaVersao){
+        inicioEfetivo=[inicio,datas.hoje].sort().at(-1);
+        if(fim&&fim<inicioEfetivo){await conexao.rollback();return requisicaoInvalida(res,'A data final deve incluir a nova data de início: '+inicioEfetivo);}
+        versao=Number(antiga.versao)+1;
+      }else{versao=Number(antiga.versao);revisao=Number(antiga.revisao)+1;}
+      const [linhas]=await conexao.execute(`SELECT mp.id,mp.medicamento_id,mp.prescritor_nome,mp.referencia_prescricao,mp.orientacao_prescrita,mp.dose_informada,mp.via_administracao,mp.frequencia_texto,mp.status,hm.horario,hm.dias_semana
+        FROM rotinas_medicamentos rm JOIN medicamentos_pacientes mp ON mp.id=rm.medicamento_paciente_id AND mp.paciente_id=rm.paciente_id
+        LEFT JOIN horarios_medicamentos hm ON hm.medicamento_paciente_id=mp.id AND hm.ativo=TRUE
+        WHERE rm.rotina_id=? ORDER BY mp.id,hm.horario`,[rotinaId]);
+      const mapa=new Map();for(const linha of linhas){if(!mapa.has(linha.id))mapa.set(linha.id,{...linha,horarios:[]});if(linha.horario!=null)mapa.get(linha.id).horarios.push({horario:String(linha.horario).slice(0,5),dias_semana:linha.dias_semana});}
+      prescricoesAntigas=[...mapa.values()];
+      if(preservarMedicamentos&&!itens.length&&!prescricoesAntigas.length){await conexao.rollback();return requisicaoInvalida(res,'Informe ao menos uma atividade.');}
+      if(novaVersao){
+        const [r]=await conexao.execute('INSERT INTO rotinas(paciente_id,fisioterapeuta_id,titulo,data_inicio,data_fim,dias_semana,rotina_origem_id,versao) VALUES(?,?,?,?,?,?,?,?)',[paciente,req.usuario.id,titulo,inicioEfetivo,fim,antiga.dias_semana||null,antiga.rotina_origem_id||rotinaId,versao]);destino=r.insertId;
+        // Mantém a vigência histórica até o último check-in, inclusive se registrado hoje.
+        await conexao.execute(`UPDATE rotinas SET status='Substituida',substituida_por=?,data_fim=GREATEST(data_inicio,?,LEAST(COALESCE(data_fim,DATE_SUB(?,INTERVAL 1 DAY)),DATE_SUB(?,INTERVAL 1 DAY))) WHERE id=?`,[destino,reg.ultimo,inicioEfetivo,inicioEfetivo,rotinaId]);
+      }else{
+        destino=rotinaId;
+        await conexao.execute('UPDATE rotinas SET titulo=?,data_inicio=?,data_fim=?,revisao=? WHERE id=?',[titulo,inicioEfetivo,fim,revisao,destino]);
+        // Sem check-ins, mantém os IDs dos exercícios existentes e remove só os excluídos.
+        if(idsEx.size)await conexao.query(`DELETE FROM rotinas_itens WHERE rotina_id=? AND exercicio_id NOT IN (${[...idsEx].map(()=>'?').join(',')})`,[destino,...idsEx]);
+        else await conexao.execute('DELETE FROM rotinas_itens WHERE rotina_id=?',[destino]);
+      }
+    }else{
+      const [r]=await conexao.execute('INSERT INTO rotinas(paciente_id,fisioterapeuta_id,titulo,data_inicio,data_fim) VALUES(?,?,?,?,?)',[paciente,req.usuario.id,titulo,inicioEfetivo,fim]);destino=r.insertId;
+      await conexao.execute('UPDATE rotinas SET rotina_origem_id=? WHERE id=?',[destino,destino]);
     }
-    const [r]=await conexao.execute('INSERT INTO rotinas(paciente_id,fisioterapeuta_id,titulo,data_inicio,data_fim,dias_semana) VALUES(?,?,?,?,?,?)',[paciente,req.usuario.id,titulo,inicioEfetivo,fim,antiga?.dias_semana||null]);
-    if(editar)await conexao.execute('UPDATE rotinas SET substituida_por=? WHERE id=?',[r.insertId,rotinaId]);
-    for(const i of itens)await conexao.execute('INSERT INTO rotinas_itens(rotina_id,exercicio_id,series,repeticoes,observacoes,dias_semana,duracao_minutos) VALUES(?,?,?,?,?,?,?)',[r.insertId,i.exercicio_id,i.series,i.repeticoes,i.observacoes?.trim()||null,normalizarDias(i.dias_semana),i.duracao_minutos??null]);
-    for(const m of medicamentos){
-      const [pr]=await conexao.execute(`INSERT INTO medicamentos_pacientes(paciente_id,medicamento_id,registrado_por_fisioterapeuta_id,prescritor_nome,referencia_prescricao,orientacao_prescrita,dose_informada,via_administracao,frequencia_texto,data_inicio,data_fim)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[paciente,m.medicamento_id,req.usuario.id,m.prescritor_nome.trim(),m.referencia_prescricao?.trim()||null,m.orientacao_prescrita.trim(),m.dose_informada.trim(),m.via_administracao.trim(),m.frequencia_texto.trim(),inicioEfetivo,fim]);
-      await conexao.execute('INSERT INTO rotinas_medicamentos(rotina_id,medicamento_paciente_id,paciente_id) VALUES(?,?,?)',[r.insertId,pr.insertId,paciente]);
-      for(const [indice,horario] of m.horarios.entries())await conexao.execute('INSERT INTO horarios_medicamentos(medicamento_paciente_id,horario,dias_semana) VALUES(?,?,?)',[pr.insertId,`${horario}:00`,normalizarDias(m.dias_por_horario?.[indice]||m.dias_semana)]);
+    for(const [ordem,i] of itens.entries())await conexao.execute(`INSERT INTO rotinas_itens(rotina_id,exercicio_id,series,repeticoes,observacoes,dias_semana,ordem,duracao_minutos) VALUES(?,?,?,?,?,?,?,?)
+      ON DUPLICATE KEY UPDATE series=VALUES(series),repeticoes=VALUES(repeticoes),observacoes=VALUES(observacoes),dias_semana=VALUES(dias_semana),ordem=VALUES(ordem),duracao_minutos=VALUES(duracao_minutos)`,[destino,i.exercicio_id,i.series,i.repeticoes,i.observacoes?.trim()||null,normalizarDias(i.dias_semana),ordem+1,i.duracao_minutos??null]);
+    const vincular=async id=>conexao.execute('INSERT INTO rotinas_medicamentos(rotina_id,medicamento_paciente_id,paciente_id) VALUES(?,?,?)',[destino,id,paciente]);
+    if(preservarMedicamentos){
+      if(novaVersao)await conexao.execute('INSERT INTO rotinas_medicamentos(rotina_id,medicamento_paciente_id,paciente_id) SELECT ?,medicamento_paciente_id,paciente_id FROM rotinas_medicamentos WHERE rotina_id=?',[destino,rotinaId]);
+    }else{
+      // Reutiliza a mesma prescrição e os mesmos horários quando não houve mudança.
+      // Uma alteração explícita cria outra prescrição, sem alterar registros anteriores.
+      const manter=new Set();
+      for(const m of medicamentos){
+        const anterior=prescricoesAntigas.find(a=>Number(a.medicamento_id)===Number(m.medicamento_id));
+        if(anterior&&prescricaoIgual(anterior,m)){
+          manter.add(anterior.id);if(novaVersao)await vincular(anterior.id);continue;
+        }
+        if(anterior){
+          const [[uso]]=await conexao.execute('SELECT COUNT(*) AS total FROM registros_medicamentos WHERE medicamento_paciente_id=? AND data_programada>=CURDATE()',[anterior.id]);
+          if(Number(uso.total)>0){await conexao.rollback();return res.status(409).json({erro:'Já existe registro de hoje para este medicamento. Não altere sua programação no mesmo dia; revise a prescrição com a equipe.'});}
+        }
+        const [pr]=await conexao.execute(`INSERT INTO medicamentos_pacientes(paciente_id,medicamento_id,registrado_por_fisioterapeuta_id,prescritor_nome,referencia_prescricao,orientacao_prescrita,dose_informada,via_administracao,frequencia_texto,data_inicio,data_fim)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[paciente,m.medicamento_id,req.usuario.id,m.prescritor_nome.trim(),m.referencia_prescricao?.trim()||null,m.orientacao_prescrita.trim(),m.dose_informada.trim(),m.via_administracao.trim(),m.frequencia_texto.trim(),inicioEfetivo,fim]);
+        await vincular(pr.insertId);
+        for(const [indice,horario] of m.horarios.entries())await conexao.execute('INSERT INTO horarios_medicamentos(medicamento_paciente_id,horario,dias_semana) VALUES(?,?,?)',[pr.insertId,`${horario}:00`,normalizarDias(m.dias_por_horario?.[indice]||m.dias_semana)]);
+      }
+      if(editar&&!novaVersao)for(const anterior of prescricoesAntigas)if(!manter.has(anterior.id))await conexao.execute('DELETE FROM rotinas_medicamentos WHERE rotina_id=? AND medicamento_paciente_id=?',[destino,anterior.id]);
     }
-    await conexao.commit();res.status(editar?200:201).json({id:r.insertId,data_inicio:inicioEfetivo,mensagem:editar?'Rotina atualizada. Nova programação a partir de '+inicioEfetivo+'.':'Rotina salva com exercícios e medicamentos.'});
+    await conexao.commit();res.status(editar?200:201).json({id:destino,versao,revisao,nova_versao:novaVersao,data_inicio:inicioEfetivo,mensagem:editar?(novaVersao?'Nova versão '+versao+' criada. Histórico preservado.':'Rotina atualizada sem criar nova versão.'):'Rotina salva com exercícios e medicamentos.'});
   }catch(e){if(conexao)await conexao.rollback();next(e);}finally{conexao?.release();}
 }
 rotasRotinas.post('/',salvarRotina);

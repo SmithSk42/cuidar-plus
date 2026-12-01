@@ -1,115 +1,128 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {apiRequest} from '../servicos/api.js';
 import Modal from './Modal.jsx';
+import {DIAS,CATEGORIAS,CAMPOS_MED,estadoInicial,exercicioInicial,medicamentoInicial,carregarEdicao,validarRotina,montarPayload} from './rotinaFormulario.mjs';
+import './nova-rotina.css';
 
-const DIAS=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'];
-const classesCampo='mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-100';
-const classesLabel='block text-sm font-semibold text-slate-700';
-const dataHoje=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
-const estadoInicial=()=>({titulo:'',data_inicio:dataHoje(),data_fim:'',itens:[],medicamentos:[]});
-const medicamentoInicial=id=>({medicamento_id:id, prescrito_nome:'', prescritor_nome:'', referencia_prescricao:'', dose_informada:'',via_administracao:'',frequencia_texto:'', orientacao_prescrita:'',horarios:['08:00'],dias_semana:[...DIAS]});
+const icones={
+  rotina:'M9 4H5v17h14V9M9 3h6v4H9zM17 2v8M13 6h8M8 12h5M8 16h8',
+  exercicio:'M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12',
+  medicamento:'M8 3h8v4H8zM7 7h10l2 3v11H5V10zM9 14h6M12 11v6',
+  busca:'M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM16 16l5 5',
+  mais:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6',fechar:'m6 6 12 12M18 6 6 18',
+  cima:'m6 15 6-6 6 6',baixo:'m6 9 6 6 6-6',lixo:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
+  nota:'M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h8',
+  tempo:'M12 22a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 8v5l3 2M9 2h6',
+  info:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 11v6M12 7v.1',
+};
+function Icone({nome}){return <svg className="nr-icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icones[nome]}/></svg>;}
+const rotuloCategoria=c=>CATEGORIAS.find(([v])=>v===c)?.[1]||c||'Exercício';
+const nomeItem=(lista,id)=>lista.find(x=>Number(x.id)===Number(id));
+const iniciais=nome=>(nome||'').trim().split(/\s+/).slice(0,2).map(p=>p[0]||'').join('').toUpperCase();
+const textoBusca=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const plural=(n,s,p)=>`${n} ${n===1?s:p}`;
 
-function Dias({valor, aoAlterar}) {
-  return <fieldset className="mt-2"><legend className="mb-1 text-xs font-semibold text-slate-600">Dias da semana</legend><div className="flex flex-wrap gap-1.5">{DIAS.map(d => <label key={d} className={`cursor-pointer rounded-lg border px-2.5 py-2 text-xs font-semibold ${valor.includes(d)?'border-teal-700 bg-teal-50 text-teal-900':'border-slate-200 text-slate-500'}`}><input className="sr-only" type="checkbox" checked={valor.includes(d)} onChange={()=>{const proximos=valor.includes(d)?valor.filter(x=>x!==d):DIAS.filter(x=>valor.includes(x)||x===d);if(proximos.length)aoAlterar(proximos);}}/>{d}</label>)}</div></fieldset>;
+function Dias({valor,aoAlterar}){
+  const todos=valor.length===7;
+  return <fieldset className="nr-dias"><legend>Dias da semana</legend><div className="nr-dias-resumo">{todos?'Frequência diária':`${valor.length}x por semana (${valor.map(d=>d==='Sab'?'Sáb':d).join(' / ')})`}</div><div className="nr-dias-botoes">
+    <button type="button" className={`nr-todos ${todos?'nr-dia-todos-ativo':''}`} aria-pressed={todos} onClick={()=>aoAlterar([...DIAS])}>Todos os dias</button><span className="nr-separador"/>
+    {DIAS.map(d=><button key={d} type="button" className={`nr-dia ${valor.includes(d)?'nr-dia-ativo':''}`} aria-pressed={valor.includes(d)} title={valor.length===1&&valor.includes(d)?'Ao menos um dia deve permanecer selecionado':undefined} onClick={()=>{const novo=valor.includes(d)?valor.filter(x=>x!==d):DIAS.filter(x=>valor.includes(x)||x===d);if(novo.length)aoAlterar(novo);}}>{d==='Sab'?'Sáb':d}</button>)}
+  </div></fieldset>;
 }
+function Campo({rotulo,children,classe=''}){return <label className={`nr-campo ${classe}`}><span>{rotulo}</span>{children}</label>;}
+function CardTopo({indice,nome,subtitulo,aoRemover,aoMover,ultimo,tipo}){return <div className="nr-card-topo"><div className="nr-card-identidade"><span className="nr-numero">{indice+1}</span><div className="nr-card-titulo"><h4>{nome}</h4>{subtitulo&&<span className="nr-etiqueta">{subtitulo}</span>}</div></div><div className="nr-card-acoes">{aoMover&&<><button type="button" className="nr-icone-botao" aria-label={`Mover ${nome} para cima`} title="Mover para cima" disabled={indice===0} onClick={()=>aoMover(-1)}><Icone nome="cima"/></button><button type="button" className="nr-icone-botao" aria-label={`Mover ${nome} para baixo`} title="Mover para baixo" disabled={ultimo} onClick={()=>aoMover(1)}><Icone nome="baixo"/></button><span className="nr-separador"/></>}<button type="button" className="nr-icone-botao nr-remover" aria-label={`Remover ${nome}`} title={`Remover ${tipo}`} onClick={aoRemover}><Icone nome="lixo"/></button></div></div>;}
 
-/** Usa o mesmo endpoint de prescrição já utilizado pelo painel. */
-export default function NovaRotinaModal({aberto, aoFechar, token, pacienteInicial=null, onSalvo, rotinaEdicao=null}) {
-  const [pacientes,setPacientes]=useState([]);
-  const [exercicios,setExercicios]=useState([]);
-  const [medicamentos,setMedicamentos]=useState([]);
-  const [pacienteId,setPacienteId]=useState('');
-  const [form,setForm]=useState(estadoInicial);
-  const [secao,setSecao]=useState('exercicios');
-  const [busca,setBusca]=useState('');
-  const [erro,setErro]=useState('');
-  const [carregando,setCarregando]=useState(false);
-  const [salvando,setSalvando]=useState(false);
-  const [confirmou,setConfirmou]=useState(false);
-  const diasDe=v=>v?String(v).split(','):[...DIAS];
-  const carregar=useCallback(async()=>{
-    const [resPac,resEx,resMed]=await Promise.all([
-      apiRequest('/api/pacientes',{token}),apiRequest('/api/rotinas/exercicios',{token}),apiRequest('/api/rotinas/medicamentos',{token})
-    ]);
-    setPacientes(resPac.pacientes||[]);setExercicios(resEx.exercicios||[]);setMedicamentos(resMed.medicamentos||[]);
-    const alvo=Number(pacienteInicial);
-    setPacienteId(String((resPac.pacientes||[]).find(p=>Number(p.id)===alvo)?.id||resPac.pacientes?.[0]?.id||''));
-  },[token,pacienteInicial]);
+export default function NovaRotinaModal({aberto,aoFechar,token,pacienteInicial=null,onSalvo,rotinaEdicao=null}){
+  const [pacientes,setPacientes]=useState([]),[exercicios,setExercicios]=useState([]),[medicamentos,setMedicamentos]=useState([]);
+  const [pacienteId,setPacienteId]=useState(''),[form,setForm]=useState(estadoInicial),[secao,setSecao]=useState('exercicios');
+  const [busca,setBusca]=useState(''),[erro,setErro]=useState(''),[problema,setProblema]=useState(null),[carregando,setCarregando]=useState(false),[falhaCarga,setFalhaCarga]=useState(false),[tentativa,setTentativa]=useState(0);
+  const [salvando,setSalvando]=useState(false),[confirmou,setConfirmou]=useState(false),[novo,setNovo]=useState(null),[cadastrando,setCadastrando]=useState(false),[erroCatalogo,setErroCatalogo]=useState('');
+  const painelItens=useRef(null),focoErro=useRef(null),painelCatalogo=useRef(null);
+  const travado=salvando||cadastrando;
+  const emExercicios=secao==='exercicios',tipo=emExercicios?'exercício':'medicamento',lista=emExercicios?exercicios:medicamentos,selecionados=emExercicios?form.itens:form.medicamentos,limite=emExercicios?30:20;
+  const chaveId=emExercicios?'exercicio_id':'medicamento_id';
+  const filtrados=useMemo(()=>lista.filter(x=>textoBusca([x.nome,x.categoria,x.apresentacao,x.descricao].join(' ')).includes(textoBusca(busca.trim()))),[lista,busca]);
+  const paciente=pacientes.find(p=>String(p.id)===pacienteId);
+  const pacienteFixo=pacienteInicial!=null&&pacienteInicial!==''||Boolean(rotinaEdicao);
   useEffect(()=>{
-    if(!aberto)return undefined;
+    if(!aberto)return;
     let ativo=true;
-    setForm(rotinaEdicao?{titulo:rotinaEdicao.titulo,data_inicio:rotinaEdicao.data_inicio>dataHoje()?rotinaEdicao.data_inicio:dataHoje(),data_fim:rotinaEdicao.data_fim||'',itens:rotinaEdicao.exercicios.map(e=>({exercicio_id:Number(e.exercicio_id),series:Number(e.series),repeticoes:Number(e.repeticoes),observacoes:e.observacoes||'',duracao_minutos:e.duracao_minutos??null,dias_semana:diasDe(e.dias_semana)})),medicamentos:rotinaEdicao.medicamentos.map(m=>({...medicamentoInicial(Number(m.medicamento_id)),prescritor_nome:m.prescritor_nome||'',referencia_prescricao:m.referencia_prescricao||'',dose_informada:m.dose_informada||'',via_administracao:m.via_administracao||'',frequencia_texto:m.frequencia_texto||'',orientacao_prescrita:m.orientacao_prescrita||'',horarios:m.horarios.map(h=>h.horario),dias_por_horario:m.horarios.map(h=>diasDe(h.dias_semana))}))}:estadoInicial());setConfirmou(false);setErro('');setBusca('');setSecao('exercicios');setCarregando(true);
-    carregar().catch(e=>{if(ativo)setErro(e.message);}).finally(()=>{if(ativo)setCarregando(false);});
+    setForm(carregarEdicao(rotinaEdicao));setPacienteId('');setPacientes([]);setExercicios([]);setMedicamentos([]);setSecao('exercicios');setBusca('');setNovo(null);setErroCatalogo('');setConfirmou(false);setErro('');setProblema(null);setFalhaCarga(false);setCarregando(true);
+    Promise.all([apiRequest('/api/pacientes',{token}),apiRequest('/api/rotinas/exercicios',{token}),apiRequest('/api/rotinas/medicamentos',{token})]).then(([p,e,m])=>{
+      if(!ativo)return;
+      const ativos=(p.pacientes||[]).filter(x=>x.status==='Ativo');
+      setPacientes(ativos);setExercicios(e.exercicios||[]);setMedicamentos(m.medicamentos||[]);
+      if(pacienteInicial!=null&&pacienteInicial!==''){
+        const alvo=ativos.find(x=>Number(x.id)===Number(pacienteInicial));
+        if(alvo)setPacienteId(String(alvo.id));else setErro('O paciente selecionado não está disponível para novas prescrições.');
+      }
+    }).catch(e=>{if(ativo){setErro(e.message);setFalhaCarga(true);}}).finally(()=>{if(ativo)setCarregando(false);});
     return()=>{ativo=false;};
-  },[aberto,carregar,rotinaEdicao]);
-  const filtrados=useMemo(()=> (secao==='exercicios'?exercicios:medicamentos).filter(x=>x.nome.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR'))),[secao,exercicios,medicamentos,busca]);
-  function campo(chave,valor){setForm(p=>({...p,[chave]:valor}));}
-  function alternarExercicio(id){setForm(p=>({...p,itens:p.itens.some(i=>i.exercicio_id===id)?p.itens.filter(i=>i.exercicio_id!==id):[...p.itens,{exercicio_id:id,series:1,repeticoes:10,observacoes:'',dias_semana:[...DIAS]}]}));}
-  function alternarMedicamento(id){setForm(p=>({...p,medicamentos:p.medicamentos.some(m=>m.medicamento_id===id)?p.medicamentos.filter(m=>m.medicamento_id!==id):[...p.medicamentos,medicamentoInicial(id)]}));}
-  function moverExercicio(id,delta){setForm(p=>{const i=p.itens.findIndex(x=>x.exercicio_id===id),j=i+delta;if(i<0||j<0||j>=p.itens.length)return p;const itens=[...p.itens];[itens[i],itens[j]]=[itens[j],itens[i]];return {...p,itens};});}
-  function atualizarItem(tipo,id,chave,valor){const campo=tipo==='exercicios'?'itens':'medicamentos',identificador=tipo==='exercicios'?'exercicio_id':'medicamento_id';setForm(p=>({...p,[campo]:p[campo].map(i=>i[identificador]===id?{...i,[chave]:valor}:i)}));}
-  function alterarHorarios(id,fn){setForm(p=>({...p,medicamentos:p.medicamentos.map(m=>{if(m.medicamento_id!==id)return m;const lista=m.horarios.map((horario,i)=>({horario,dias:m.dias_por_horario?.[i]||m.dias_semana}));const nova=fn(lista);return {...m,horarios:nova.map(h=>h.horario),dias_por_horario:nova.map(h=>h.dias)};})}));}
-  async function salvar(evento){
-    evento.preventDefault();setErro('');
-    if(!pacienteId||(!form.itens.length&&!form.medicamentos.length)){setErro('Selecione um paciente e pelo menos uma atividade.');return;}
-    if(form.data_fim&&form.data_fim<form.data_inicio){setErro('A data final deve ser posterior à inicial.');return;}
-    setSalvando(true);
-    try{
-      if(form.medicamentos.length&&!confirmou)throw new Error('Confirme a prescrição antes de salvar.');
-      const resposta=await apiRequest(rotinaEdicao?`/api/rotinas/${rotinaEdicao.id}`:'/api/rotinas',{method:rotinaEdicao?'PUT':'POST',token,body:{...form,confirmou_prescricao:confirmou,paciente_id:Number(pacienteId),data_fim:form.data_fim||null}});
-      onSalvo?.(Number(pacienteId),resposta.id);
-      aoFechar();
-    }catch(e){setErro(e.message);}finally{setSalvando(false);}
+  },[aberto,token,pacienteInicial,rotinaEdicao,tentativa]);
+  useEffect(()=>{if(!problema?.id)return;const el=painelItens.current?.querySelector(`[data-item-id="${problema.id}"]`);if(el){el.scrollIntoView({block:'nearest'});el.querySelector(problema.campo?`[data-campo="${problema.campo}"]`:'input,button,textarea')?.focus({preventScroll:true});}},[problema,secao]);
+  function mudarAba(s){if(s===secao)return;setSecao(s);setBusca('');setNovo(null);setErroCatalogo('');}
+  function limparErro(){setErro('');setProblema(null);}
+  function campo(c,v){limparErro();setForm(p=>({...p,[c]:v}));}
+  function adicionar(id,s=secao){limparErro();const ex=s==='exercicios',c=ex?'itens':'medicamentos',k=ex?'exercicio_id':'medicamento_id';id=Number(id);setForm(p=>p[c].some(i=>i[k]===id)||p[c].length>=(ex?30:20)?p:{...p,[c]:[...p[c],ex?exercicioInicial(id):medicamentoInicial(id)]});if(!ex)setConfirmou(false);}
+  function remover(id,s=secao){limparErro();const ex=s==='exercicios',c=ex?'itens':'medicamentos',k=ex?'exercicio_id':'medicamento_id';setForm(p=>({...p,[c]:p[c].filter(i=>i[k]!==id)}));if(!ex)setConfirmou(false);}
+  function mover(id,delta){limparErro();setForm(p=>{const i=p.itens.findIndex(x=>x.exercicio_id===id),j=i+delta;if(i<0||j<0||j>=p.itens.length)return p;const itens=[...p.itens];[itens[i],itens[j]]=[itens[j],itens[i]];return {...p,itens};});}
+  function atualizar(s,id,c,v){limparErro();const ex=s==='exercicios',lista=ex?'itens':'medicamentos',k=ex?'exercicio_id':'medicamento_id';setForm(p=>({...p,[lista]:p[lista].map(i=>i[k]===id?{...i,[c]:v}:i)}));if(!ex)setConfirmou(false);}
+  function alterarHorarios(id,fn){limparErro();setForm(p=>({...p,medicamentos:p.medicamentos.map(m=>{if(m.medicamento_id!==id)return m;const nova=fn(m.horarios.map((horario,i)=>({horario,dias:m.dias_por_horario?.[i]||m.dias_semana})));return {...m,horarios:nova.map(h=>h.horario),dias_por_horario:nova.map(h=>h.dias)};})}));setConfirmou(false);}
+  function iniciarCadastro(){if(painelCatalogo.current)painelCatalogo.current.scrollTop=0;setNovo({nome:'',descricao:'',categoria:'',apresentacao:''});setErroCatalogo('');}
+  async function cadastrar(){
+    if(!novo||travado)return;setErroCatalogo('');
+    if(selecionados.length>=limite){setErroCatalogo('Limite de itens da rotina atingido. Remova um item antes de cadastrar e adicionar.');return;}
+    const nome=novo.nome.trim(),descricao=novo.descricao.trim(),apresentacao=novo.apresentacao.trim();
+    if(!nome||emExercicios&&(!descricao||!novo.categoria)){setErroCatalogo(emExercicios?'Informe nome, descrição e categoria.':'Informe o nome do medicamento.');return;}
+    setCadastrando(true);
+    try{const body=emExercicios?{nome,descricao,categoria:novo.categoria}:{nome,apresentacao:apresentacao||null};const resposta=await apiRequest(`/api/rotinas/${secao}`,{token,method:'POST',body});const item={...body,id:Number(resposta.id)};
+      (emExercicios?setExercicios:setMedicamentos)(p=>[...p,item].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')));adicionar(item.id);setNovo(null);setBusca('');
+    }catch(e){setErroCatalogo(e.message);}finally{setCadastrando(false);}
   }
-  return <Modal aberto={aberto} aoFechar={aoFechar} bloqueado={salvando} titulo={rotinaEdicao?"Editar rotina domiciliar":"Nova rotina domiciliar"} largura="max-w-4xl">
-    <form onSubmit={salvar} className="space-y-5">
-      <p className="text-sm text-slate-600">{rotinaEdicao?"As alterações preservam o histórico. Se já houver registros de hoje, a nova programação começa amanhã ou na data escolhida.":"Crie a programação do paciente sem sair da tela atual."} Medicamentos devem reproduzir uma prescrição existente.</p>
-      {erro&&<p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{erro}</p>}
-      {carregando?<p role="status" className="text-sm text-slate-500">Carregando catálogo e pacientes...</p>:<>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className={classesLabel}>Paciente<select className={classesCampo} value={pacienteId} disabled={Boolean(rotinaEdicao)} required onChange={e=>setPacienteId(e.target.value)}>{!pacientes.length&&<option value="">Nenhum paciente disponível</option>}{pacientes.map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>
-          <label className={classesLabel}>Título da rotina<input className={classesCampo} maxLength={100} required value={form.titulo} onChange={e=>campo('titulo',e.target.value)} placeholder="Ex.: Rotina domiciliar semanal"/></label>
-          <label className={classesLabel}>Início<input className={classesCampo} type="date" required value={form.data_inicio} onChange={e=>campo('data_inicio',e.target.value)}/></label>
-          <label className={classesLabel}>Fim (opcional)<input className={classesCampo} type="date" min={form.data_inicio} value={form.data_fim} onChange={e=>campo('data_fim',e.target.value)}/></label>
+  async function salvar(evento){
+    evento.preventDefault();if(travado||carregando||falhaCarga)return;setErro('');setProblema(null);
+    const falha=validarRotina(form,pacienteId,confirmou);
+    if(falha){setErro(falha.mensagem);if(falha.secao)mudarAba(falha.secao);setProblema(falha);if(!falha.id)requestAnimationFrame(()=>focoErro.current?.focus());return;}
+    setSalvando(true);
+    try{const resposta=await apiRequest(rotinaEdicao?`/api/rotinas/${rotinaEdicao.id}`:'/api/rotinas',{method:rotinaEdicao?'PUT':'POST',token,body:montarPayload(form,pacienteId,confirmou,rotinaEdicao)});onSalvo?.(Number(pacienteId),resposta.id);aoFechar();}
+    catch(e){setErro(e.message);requestAnimationFrame(()=>focoErro.current?.focus());}finally{setSalvando(false);}
+  }
+  const resumo=`${plural(form.itens.length,'exercício','exercícios')} · ${plural(form.medicamentos.length,'medicamento','medicamentos')}`;
+  const versao=rotinaEdicao?Number(rotinaEdicao.versao||1)+(rotinaEdicao.tem_checkins?1:0):1;
+  return <Modal aberto={aberto} aoFechar={aoFechar} bloqueado={travado} titulo={rotinaEdicao?'Editar Rotina':'Nova Rotina'} largura="max-w-none" classeFundo="nr-fundo" classePainel="nr-modal" classeCorpo="nr-corpo" cabecalho={({identificador})=><header className="nr-topo"><div className="nr-topo-identidade"><span className="nr-topo-icone"><Icone nome="rotina"/></span><div><div className="nr-titulo-linha"><h2 id={identificador}>{rotinaEdicao?'Editar Rotina':'Nova Rotina'}</h2><span className="nr-etiqueta">Versão {versao}{rotinaEdicao?.tem_checkins?' (prevista)':''}</span></div><p>Monte o plano de exercícios e acompanhamento terapêutico do paciente.</p></div></div><button type="button" className="nr-icone-botao nr-fechar" aria-label="Fechar modal" disabled={travado} onClick={aoFechar}><Icone nome="fechar"/></button></header>}>
+    <form className="nr-form" noValidate onSubmit={salvar}>
+      <fieldset className="nr-form-campos" disabled={travado||carregando||falhaCarga}>
+        <div className="nr-contexto">
+          <div className="nr-metadados">
+            <Campo rotulo="Paciente" classe="nr-paciente"><div className="nr-paciente-linha">{paciente&&<span className="nr-avatar" aria-hidden="true">{iniciais(paciente.nome)}</span>}<select aria-label="Paciente" value={pacienteId} disabled={pacienteFixo} required onChange={e=>{limparErro();setPacienteId(e.target.value);setConfirmou(false);}}><option value="">{pacientes.length?'Selecionar paciente':'Nenhum paciente disponível'}</option>{pacientes.map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></div></Campo>
+            <Campo rotulo="Título da rotina"><input required maxLength={100} value={form.titulo} onChange={e=>campo('titulo',e.target.value)} placeholder="Nome da rotina"/></Campo>
+            <Campo rotulo="Início"><input type="date" lang="pt-BR" required value={form.data_inicio} onChange={e=>campo('data_inicio',e.target.value)}/></Campo>
+            <Campo rotulo="Fim (opcional)"><input type="date" lang="pt-BR" min={form.data_inicio} value={form.data_fim} onChange={e=>campo('data_fim',e.target.value)}/></Campo>
+          </div>
+          {rotinaEdicao&&<p className="nr-versao-nota">{rotinaEdicao.tem_checkins?'Uma nova versão será criada; o histórico e o acesso domiciliar serão preservados.':'As alterações serão salvas na mesma versão se não houver check-ins.'}</p>}
+          <div className="nr-abas" aria-label="Tipo de item da rotina">{[['exercicios','Exercícios','exercicio',form.itens.length],['medicamentos','Medicamentos','medicamento',form.medicamentos.length]].map(([s,t,i,n])=><button key={s} type="button" aria-pressed={secao===s} className={secao===s?'nr-aba-ativa':''} onClick={()=>mudarAba(s)}><Icone nome={i}/>{t}<span>{n}</span></button>)}</div>
         </div>
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-          <button type="button" onClick={()=>{setSecao('exercicios');setBusca('');}} className={`rounded-lg px-4 py-2 text-sm font-semibold ${secao==='exercicios'?'bg-teal-800 text-white':'bg-slate-100 text-slate-700'}`}>Exercícios ({form.itens.length})</button>
-          <button type="button" onClick={()=>{setSecao('medicamentos');setBusca('');}} className={`rounded-lg px-4 py-2 text-sm font-semibold ${secao==='medicamentos'?'bg-teal-800 text-white':'bg-slate-100 text-slate-700'}`}>Medicamentos ({form.medicamentos.length})</button>
-        </div>
-        <label className={classesLabel}>Buscar {secao==='exercicios'?'exercício':'medicamento'} existente<input value={busca} className={classesCampo} placeholder="Digite para filtrar o catálogo" onChange={e=>setBusca(e.target.value)}/></label>
-        {secao==='exercicios'&&form.itens.length>0&&<div className="rounded-lg border border-slate-200 p-3"><p className="text-sm font-semibold">Ordem dos exercícios</p>{form.itens.map((i,k)=><div className="flex flex-wrap items-center gap-2 py-1" key={i.exercicio_id}><span className="flex-1 text-sm">{k+1}. {exercicios.find(e=>e.id===i.exercicio_id)?.nome}</span><button type="button" disabled={k===0} className="rounded border px-2 py-1" onClick={()=>moverExercicio(i.exercicio_id,-1)}>Subir</button><button type="button" disabled={k===form.itens.length-1} className="rounded border px-2 py-1" onClick={()=>moverExercicio(i.exercicio_id,1)}>Descer</button></div>)}</div>}
-        <div className="max-h-80 space-y-3 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
-          {!filtrados.length&&<p className="text-sm text-slate-500">Nenhum item encontrado. Cadastre-o no catálogo antes de prescrever.</p>}
-          {filtrados.map(item=>{
-            const selecionado=secao==='exercicios'?form.itens.find(i=>i.exercicio_id===item.id):form.medicamentos.find(i=>i.medicamento_id===item.id);
-            return <div key={item.id} className="rounded-xl border border-slate-200 bg-white p-3">
-              <label className="flex cursor-pointer items-center gap-2 font-semibold text-slate-900"><input type="checkbox" className="size-4 accent-teal-800" checked={Boolean(selecionado)} onChange={()=>secao==='exercicios'?alternarExercicio(item.id):alternarMedicamento(item.id)}/>{item.nome}</label>
-              {item.descricao&&<p className="mt-1 text-xs text-slate-500">{item.descricao}</p>}
-              {selecionado&&secao==='exercicios'&&<div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className={classesLabel}>Séries<input className={classesCampo} type="number" min="1" max="50" required value={selecionado.series} onChange={e=>atualizarItem('exercicios',item.id,'series',Number(e.target.value))}/></label>
-                  <label className={classesLabel}>Repetições<input className={classesCampo} type="number" min="1" max="1000" required value={selecionado.repeticoes} onChange={e=>atualizarItem('exercicios',item.id,'repeticoes',Number(e.target.value))}/></label>
-                  <label className={classesLabel}>Duração (minutos, opcional)<input className={classesCampo} type="number" min="1" max="1440" value={selecionado.duracao_minutos??''} onChange={e=>atualizarItem('exercicios',item.id,'duracao_minutos',e.target.value?Number(e.target.value):null)}/></label><label className={classesLabel}>Observações<input className={classesCampo} maxLength={150} value={selecionado.observacoes} onChange={e=>atualizarItem('exercicios',item.id,'observacoes',e.target.value)}/></label>
-                </div><Dias valor={selecionado.dias_semana} aoAlterar={d=>atualizarItem('exercicios',item.id,'dias_semana',d)}/>
-              </div>}
-              {selecionado&&secao==='medicamentos'&&<div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
-                <p className="text-xs text-amber-800">Copie somente os dados de uma prescrição válida; o aplicativo não define doses.</p>
-                <div className="grid gap-3 sm:grid-cols-2">{[
-                  ['prescritor_nome','Nome do prescritor',150],['referencia_prescricao','Referência da prescrição (se houver)',200],
-                  ['dose_informada','Dose informada',100],['via_administracao','Via de administração',80],
-                  ['frequencia_texto','Frequência prescrita',120],['orientacao_prescrita','Orientação registrada',500]
-                ].map(([campo,rotulo,limite])=><label key={campo} className={classesLabel}>{rotulo}<input className={classesCampo} required={campo!=='referencia_prescricao'} maxLength={limite} value={selecionado[campo]} onChange={e=>atualizarItem('medicamentos',item.id,campo,e.target.value)}/></label>)}</div>
-                <div><p className="text-sm font-semibold">Horários e dias programados</p>{selecionado.horarios.map((h,i)=><div key={i} className="mt-2 rounded-lg border border-slate-200 p-2"><div className="flex items-center gap-2"><input type="time" aria-label={`Horário ${i+1}`} className="rounded-lg border border-slate-300 p-2" required value={h} onChange={e=>alterarHorarios(item.id,l=>l.map((x,k)=>k===i?{...x,horario:e.target.value}:x))}/><button type="button" disabled={selecionado.horarios.length===1} onClick={()=>alterarHorarios(item.id,l=>l.filter((_,k)=>k!==i))}>Remover</button></div><Dias valor={selecionado.dias_por_horario?.[i]||selecionado.dias_semana} aoAlterar={d=>alterarHorarios(item.id,l=>l.map((x,k)=>k===i?{...x,dias:d}:x))}/></div>)}<button type="button" disabled={selecionado.horarios.length>=12} onClick={()=>alterarHorarios(item.id,l=>[...l,{horario:'12:00',dias:[...DIAS]}])} className="mt-2 text-sm font-semibold text-teal-800">+ Adicionar horário</button></div>
-              </div>}
-            </div>;
-          })}
-        </div>
-      </>}
-      {form.medicamentos.length>0&&<label className="flex gap-2 text-sm"><input type="checkbox" required checked={confirmou} onChange={e=>setConfirmou(e.target.checked)}/> Confirmo que os medicamentos reproduzem uma prescrição válida.</label>}
-      <footer className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-        <button type="button" disabled={salvando} className="rounded-xl border border-slate-300 px-4 py-2.5 font-semibold" onClick={aoFechar}>Cancelar</button>
-        <button type="submit" disabled={carregando||salvando||!pacienteId||(!form.itens.length&&!form.medicamentos.length)} className="rounded-xl bg-teal-800 px-5 py-2.5 font-semibold text-white hover:bg-teal-900 disabled:opacity-50">{salvando?'Salvando...':rotinaEdicao?'Salvar alterações':'Salvar rotina completa'}</button>
-      </footer>
+        {carregando?<div className="nr-estado" role="status">Carregando catálogo e pacientes...</div>:falhaCarga?<div className="nr-estado">Não foi possível carregar os dados.</div>:<div className="nr-colunas">
+          <aside className="nr-catalogo" aria-label={`Catálogo de ${secao}`}>
+            <div className="nr-catalogo-topo"><div className="nr-secao-topo"><div><h3>Catálogo</h3><small>({lista.length} disponíveis)</small></div><button type="button" className="nr-link" disabled={selecionados.length>=limite} onClick={iniciarCadastro}><Icone nome="mais"/> {emExercicios?'Novo exercício':'Novo medicamento'}</button></div>
+              <label className="nr-busca"><Icone nome="busca"/><input aria-label={`Buscar ${tipo} no catálogo`} placeholder={`Buscar ${tipo} no catálogo...`} value={busca} onChange={e=>setBusca(e.target.value)}/></label>
+            </div>
+            <div className="nr-catalogo-lista" ref={painelCatalogo}>
+              {novo&&<section className="nr-novo" aria-label={`Cadastrar ${tipo}`} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();cadastrar();}}}><h4>{emExercicios?'Novo exercício':'Novo medicamento'}</h4><Campo rotulo="Nome"><input maxLength={emExercicios?100:150} value={novo.nome} onChange={e=>setNovo(p=>({...p,nome:e.target.value}))}/></Campo>{emExercicios?<><Campo rotulo="Categoria"><select aria-label="Categoria" value={novo.categoria} onChange={e=>setNovo(p=>({...p,categoria:e.target.value}))}><option value="">Selecione</option>{CATEGORIAS.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></Campo><Campo rotulo="Descrição"><textarea rows={2} maxLength={255} value={novo.descricao} onChange={e=>setNovo(p=>({...p,descricao:e.target.value}))}/></Campo></>:<Campo rotulo="Apresentação (opcional)"><input maxLength={120} value={novo.apresentacao} onChange={e=>setNovo(p=>({...p,apresentacao:e.target.value}))}/></Campo>}{erroCatalogo&&<p role="alert" className="nr-erro-local">{erroCatalogo}</p>}<div className="nr-novo-acoes"><button type="button" className="nr-secundario" onClick={()=>setNovo(null)}>Cancelar</button><button type="button" className="nr-primario" onClick={cadastrar}>{cadastrando?'Cadastrando...':'Cadastrar e adicionar'}</button></div><small>O cadastro é salvo no catálogo ao confirmar, mesmo que a rotina seja cancelada.</small></section>}
+              {!filtrados.length&&<p className="nr-vazio-lista">{busca?'Nenhum item encontrado para a busca.':'Catálogo vazio. Cadastre um item para começar.'}</p>}
+              {filtrados.map(item=>{const adicionado=selecionados.some(i=>i[chaveId]===Number(item.id));return <div className={`nr-catalogo-item ${adicionado?'nr-catalogo-adicionado':''}`} key={item.id}><span className="nr-item-icone"><Icone nome={emExercicios?'exercicio':'medicamento'}/></span><div className="nr-item-texto"><strong title={item.nome}>{item.nome}</strong><small>{emExercicios?rotuloCategoria(item.categoria):item.apresentacao||'Sem apresentação'}</small></div>{adicionado?<span className="nr-adicionado"><Icone nome="check"/> Adicionado</span>:<button type="button" className="nr-adicionar" disabled={selecionados.length>=limite} aria-label={`Adicionar ${item.nome}`} onClick={()=>adicionar(item.id)}><Icone nome="mais"/> Adicionar</button>}</div>;})}
+            </div>
+            <div className="nr-dica"><Icone nome="info"/><p>{emExercicios?'Busque no catálogo, adicione os exercícios e configure a programação no painel ao lado.':'Registre somente medicamentos e horários de uma prescrição existente. O sistema não define doses.'}</p></div>
+          </aside>
+          <section className="nr-itens" aria-label={`Itens da rotina: ${secao}`} ref={painelItens}>
+            <div className="nr-secao-topo nr-itens-topo"><div><h3>Itens da Rotina ({selecionados.length})</h3>{selecionados.length>0&&<span className="nr-ponto"/>}</div><small>{emExercicios?'Configure carga, frequência e orientações':'Configure a prescrição, horários e orientações'}</small></div>
+            {!selecionados.length&&<div className="nr-vazio"><span><Icone nome={emExercicios?'exercicio':'medicamento'}/></span><h4>Nenhum {tipo} adicionado</h4><p>Selecione os itens no catálogo para configurar a rotina.</p></div>}
+            {emExercicios?form.itens.map((i,k)=>{const item=nomeItem(exercicios,i.exercicio_id)||nomeItem(rotinaEdicao?.exercicios?.map(e=>({...e,id:e.exercicio_id}))||[],i.exercicio_id);const nome=item?.nome||`Exercício ${i.exercicio_id}`;return <article key={i.exercicio_id} data-item-id={i.exercicio_id} className={`nr-card ${problema?.secao===secao&&problema.id===i.exercicio_id?'nr-card-erro':''}`}><CardTopo indice={k} nome={nome} subtitulo={rotuloCategoria(item?.categoria)} tipo="exercício" aoRemover={()=>remover(i.exercicio_id)} aoMover={d=>mover(i.exercicio_id,d)} ultimo={k===form.itens.length-1}/><div className="nr-parametros">{[['series','Séries',50],['repeticoes','Repetições',1000],['duracao_minutos','Duração (min)',1440]].map(([c,r,max])=><Campo key={c} rotulo={r}><input data-campo={c} type="number" min={1} max={max} step={1} required={c!=='duracao_minutos'} placeholder={c==='duracao_minutos'?'Opcional':undefined} value={i[c]??''} onChange={e=>atualizar('exercicios',i.exercicio_id,c,e.target.value===''?(c==='duracao_minutos'?null:''):Number(e.target.value))}/></Campo>)}</div><Dias valor={i.dias_semana} aoAlterar={d=>atualizar('exercicios',i.exercicio_id,'dias_semana',d)}/><Campo rotulo="Observações para o paciente/cuidador" classe="nr-observacao"><div><Icone nome="nota"/><textarea data-campo="observacoes" rows={2} maxLength={150} value={i.observacoes} placeholder="Orientações complementares (opcional)" onChange={e=>atualizar('exercicios',i.exercicio_id,'observacoes',e.target.value)}/></div></Campo></article>;}) : form.medicamentos.map((m,k)=>{const item=nomeItem(medicamentos,m.medicamento_id)||nomeItem(rotinaEdicao?.medicamentos?.map(x=>({...x,id:x.medicamento_id}))||[],m.medicamento_id);const nome=item?.nome||`Medicamento ${m.medicamento_id}`;return <article key={m.medicamento_id} data-item-id={m.medicamento_id} className={`nr-card ${problema?.secao===secao&&problema.id===m.medicamento_id?'nr-card-erro':''}`}><CardTopo indice={k} nome={nome} subtitulo={item?.apresentacao} tipo="medicamento" aoRemover={()=>remover(m.medicamento_id)}/><div className="nr-parametros nr-med-parametros">{CAMPOS_MED.filter(([c])=>['dose_informada','via_administracao','frequencia_texto'].includes(c)).map(([c,r,max,ob])=><Campo key={c} rotulo={r}><input data-campo={c} required={ob} maxLength={max} value={m[c]} placeholder="Conforme prescrição" onChange={e=>atualizar('medicamentos',m.medicamento_id,c,e.target.value)}/></Campo>)}</div><div className="nr-prescritor">{CAMPOS_MED.slice(0,2).map(([c,r,max,ob])=><Campo key={c} rotulo={r}><input data-campo={c} required={ob} maxLength={max} value={m[c]} onChange={e=>atualizar('medicamentos',m.medicamento_id,c,e.target.value)}/></Campo>)}</div><div className="nr-horarios"><div className="nr-horarios-topo"><h5><Icone nome="tempo"/> Horários e dias programados ({m.horarios.length})</h5><button type="button" className="nr-link" disabled={m.horarios.length>=12} onClick={()=>alterarHorarios(m.medicamento_id,l=>[...l,{horario:'',dias:[...DIAS]}])}><Icone nome="mais"/> Adicionar horário</button></div>{m.horarios.map((h,j)=><div className="nr-horario" key={j}><div className="nr-horario-linha"><Campo rotulo={`Horário ${j+1}`}><input type="time" lang="pt-BR" required value={h} onChange={e=>alterarHorarios(m.medicamento_id,l=>l.map((x,i)=>i===j?{...x,horario:e.target.value}:x))}/></Campo><button type="button" className="nr-icone-botao nr-remover" title="Remover horário" aria-label={`Remover horário ${j+1} de ${nome}`} disabled={m.horarios.length===1} onClick={()=>alterarHorarios(m.medicamento_id,l=>l.filter((_,i)=>i!==j))}><Icone nome="lixo"/></button></div><Dias valor={m.dias_por_horario?.[j]||m.dias_semana} aoAlterar={d=>alterarHorarios(m.medicamento_id,l=>l.map((x,i)=>i===j?{...x,dias:d}:x))}/></div>)}</div><Campo rotulo="Orientações da prescrição" classe="nr-observacao"><div><Icone nome="nota"/><textarea data-campo="orientacao_prescrita" rows={2} required maxLength={500} value={m.orientacao_prescrita} placeholder="Transcreva as orientações prescritas" onChange={e=>atualizar('medicamentos',m.medicamento_id,'orientacao_prescrita',e.target.value)}/></div></Campo></article>;})}
+            {!emExercicios&&form.medicamentos.length>0&&<label className="nr-confirmacao"><input type="checkbox" checked={confirmou} onChange={e=>{limparErro();setConfirmou(e.target.checked);}}/> <span>Confirmo que os medicamentos reproduzem uma prescrição válida.</span></label>}
+          </section>
+        </div>}
+      </fieldset>
+      <footer className="nr-rodape">{erro&&<div ref={focoErro} tabIndex={-1} className="nr-erro" role="alert"><Icone nome="info"/>{erro}{falhaCarga&&<button type="button" className="nr-link" onClick={()=>setTentativa(n=>n+1)}>Tentar novamente</button>}</div>}<div className="nr-rodape-linha"><div className="nr-resumo"><span className={`nr-resumo-icone ${selecionados.length||form.itens.length||form.medicamentos.length?'nr-resumo-preenchido':''}`}><Icone nome={form.itens.length||form.medicamentos.length?'check':'rotina'}/></span><div><strong>{resumo}</strong><small>{form.medicamentos.length&&!confirmou?'Confirmação da prescrição pendente':'Revise os dados antes de salvar'}</small></div></div><div className="nr-rodape-acoes"><button type="button" className="nr-secundario" disabled={travado} onClick={aoFechar}>Cancelar</button><button type="submit" className="nr-primario" disabled={travado||carregando||falhaCarga||!pacienteId||(!form.itens.length&&!form.medicamentos.length)}><Icone nome="check"/>{salvando?'Salvando...':rotinaEdicao?'Salvar alterações':'Salvar rotina completa'}</button></div></div></footer>
     </form>
   </Modal>;
 }

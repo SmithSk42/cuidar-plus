@@ -175,7 +175,7 @@ rotasCuidado.post('/aceitar-convite',exigirAcessoDomiciliar,async(req,res,next)=
 rotasCuidado.get('/meu-dia',exigirAcessoDomiciliar,async(req,res,next)=>{
   try{
     const [[{data_atual}]] = await banco.query("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS data_atual");
-    const [rotinas]=await banco.execute(`SELECT p.id AS paciente_id,p.nome AS paciente,r.id AS rotina_id,r.titulo,
+    const [rotinas]=await banco.execute(`SELECT p.id AS paciente_id,p.nome AS paciente,r.id AS rotina_id,r.titulo,r.versao,r.rotina_origem_id,r.revisao,
       c.id AS checkin_id,c.nivel_dor,c.observacoes_paciente,
       v.pode_registrar,v.pode_ver_medicamentos
       FROM vinculos_cuidado v
@@ -190,7 +190,7 @@ rotasCuidado.get('/meu-dia',exigirAcessoDomiciliar,async(req,res,next)=>{
     const [itens]=await banco.query(`SELECT ri.id AS rotina_item_id,ri.rotina_id,e.nome,e.descricao,
       ri.series,ri.repeticoes,ri.observacoes,ri.duracao_minutos
       FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id
-      WHERE ri.rotina_id IN (${ids.map(()=>'?').join(',')}) AND (ri.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(CURDATE())+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),ri.dias_semana)>0) ORDER BY ri.id`,ids);
+      WHERE ri.rotina_id IN (${ids.map(()=>'?').join(',')}) AND (ri.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(CURDATE())+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),ri.dias_semana)>0) ORDER BY ri.ordem,ri.id`,ids);
     const mapa=new Map();for(const rotina of rotinas)mapa.set(rotina.rotina_id,{...rotina,itens:[],medicamentos:[]});
     for(const item of itens)mapa.get(item.rotina_id)?.itens.push(item);
     const [remedios]=await banco.query(`SELECT rm.rotina_id, hm.id AS horario_id, hm.horario, mp.id AS medicamento_paciente_id,
@@ -228,7 +228,7 @@ rotasCuidado.post('/checkins',exigirAcessoDomiciliar,async(req,res,next)=>{
   let conn;
   try{
     conn=await banco.getConnection();await conn.beginTransaction();
-    const [p]=await conn.execute(`SELECT r.paciente_id,p.status FROM rotinas r
+    const [p]=await conn.execute(`SELECT r.paciente_id,r.revisao,p.status FROM rotinas r
       JOIN pacientes p ON p.id=r.paciente_id
       JOIN vinculos_cuidado v ON v.paciente_id=p.id AND v.usuario_id=? AND v.status='Ativo' AND v.pode_registrar=TRUE
       WHERE r.id=? AND r.status='Ativa' AND r.data_inicio<=CURDATE()
@@ -237,9 +237,12 @@ rotasCuidado.post('/checkins',exigirAcessoDomiciliar,async(req,res,next)=>{
     if(!p.length||p[0].status!=='Ativo'){
       await conn.rollback();return res.status(403).json({erro:'Rotina não disponível para seu acompanhamento.'});
     }
-    const [itens]=await conn.execute("SELECT id FROM rotinas_itens WHERE rotina_id=? AND (dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(CURDATE())+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),dias_semana)>0) ORDER BY id FOR UPDATE",[rotinaId]);
+    if(!inteiroEntre(req.body?.revisao,1,2147483647)||Number(req.body.revisao)!==Number(p[0].revisao)){
+      await conn.rollback();return res.status(409).json({erro:'A rotina foi atualizada. Confira a nova programação antes de registrar.'});
+    }
+    const [itens]=await conn.execute("SELECT ri.id,e.nome,ri.series,ri.repeticoes,ri.duracao_minutos FROM rotinas_itens ri JOIN exercicios e ON e.id=ri.exercicio_id WHERE ri.rotina_id=? AND (ri.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(CURDATE())+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),ri.dias_semana)>0) ORDER BY ri.ordem,ri.id FOR UPDATE",[rotinaId]);
     if(!itens.length){await conn.rollback();return requisicaoInvalida(res,'Nenhum exercício programado nesta rotina hoje.');}
-    if(itens.length!==marcados.size||itens.some(item=>!marcados.has(item.id))){
+    if(itens.length!==marcados.size||itens.some(item=>!marcados.has(Number(item.id)))){
       await conn.rollback();return requisicaoInvalida(res,'Confirme todos os exercícios desta rotina.');
     }
     const [existente]=await conn.execute('SELECT id FROM checkins WHERE paciente_id=? AND rotina_id=? AND data_registro=CURDATE() LIMIT 1',[p[0].paciente_id,rotinaId]);
@@ -249,9 +252,9 @@ rotasCuidado.post('/checkins',exigirAcessoDomiciliar,async(req,res,next)=>{
       VALUES(?,?,?,'Aplicativo',CURDATE(),?,?)`,
       [p[0].paciente_id,rotinaId,req.usuarioDomiciliar.id,dor,observacoes.trim()||null]);
     for(const item of itens){
-      await conn.execute(`INSERT INTO checkins_itens(checkin_id,rotina_item_id,rotina_id,concluido,resultado,motivo_nao_realizacao)
-        VALUES(?,?,?,?,?,?)`,[gravado.insertId,item.id,rotinaId,marcados.get(item.id)==='Realizado',marcados.get(item.id),
-        marcados.get(item.id)==='Parcial'?'Parcialmente realizado':null]);
+      await conn.execute(`INSERT INTO checkins_itens(checkin_id,rotina_item_id,rotina_id,concluido,resultado,motivo_nao_realizacao,snapshot_nome,snapshot_series,snapshot_repeticoes,snapshot_duracao_minutos)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`,[gravado.insertId,item.id,rotinaId,marcados.get(Number(item.id))==='Realizado',marcados.get(Number(item.id)),
+        marcados.get(Number(item.id))==='Parcial'?'Parcialmente realizado':null,item.nome,item.series,item.repeticoes,item.duracao_minutos]);
     }
     await registrarAlertaDor(conn,{checkinId:gravado.insertId,pacienteId:p[0].paciente_id,dor});
     await conn.commit();res.status(201).json({id:gravado.insertId,mensagem:'Check-in registrado. Seu fisioterapeuta poderá consultá-lo.'});

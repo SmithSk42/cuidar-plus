@@ -1,3 +1,4 @@
+import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import {useCallback,useEffect,useState} from 'react';
 import {apiRequest} from '../servicos/api.js';
 import {Link} from 'react-router-dom';
@@ -60,7 +61,7 @@ export default function Acompanhamento({sessao,aoSair}){
   function alternarDia(tipo,id,dia,dias){const novos=dias.includes(dia)?dias.filter(d=>d!==dia):DIAS.filter(d=>dias.includes(d)||d===dia);if(novos.length)alterarItem(tipo,id,'dias_semana',novos);}
   function DiasSemana({tipo,id,dias}){return <fieldset className="ac-dias"><legend>Dias da semana</legend>{DIAS.map((d,k)=><label key={d}><input type="checkbox" checked={dias.includes(d)} onChange={()=>alternarDia(tipo,id,d,dias)}/><span>{['S','T','Q','Q','S','S','D'][k]}</span><small>{d}</small></label>)}</fieldset>;}
   return <main className="ac-app">
-    <header className="ac-topo"><Link to="/dashboard" className="ac-marca" style={{textDecoration:"none"}}><Icone nome="cardiology"/><b>Cuidar<span>+</span></b><small>Acompanhamento domiciliar</small></Link><nav><Link to="/dashboard">Dashboard</Link><ConfirmacaoSaida aoSair={aoSair}>Sair</ConfirmacaoSaida></nav></header>
+    <header className="ac-topo"><Link to="/dashboard" className="ac-marca" style={{textDecoration:"none"}}><LogoCuidar tamanho={36}/><b>Cuidar<span>+</span></b><small>Acompanhamento domiciliar</small></Link><nav><Link to="/dashboard">Dashboard</Link><ConfirmacaoSaida aoSair={aoSair}>Sair</ConfirmacaoSaida></nav></header>
     <div className="ac-miolo"><div className="ac-intro"><div><p className="ac-sobretitulo">PAINEL DO FISIOTERAPEUTA</p><h1>Acompanhamento dos pacientes</h1><p>Cadastre um paciente, prepare uma rotina e convide a pessoa autorizada a registrar o cuidado em casa.</p></div><Link to="/dashboard" className="ac-botao-sec">Voltar à dashboard</Link></div>
     {erro&&<div role="alert" className="ac-erro">{erro}</div>}{mensagem&&<div role="status" className="ac-sucesso">{mensagem}</div>}
     <div className="ac-layout"><section className="ac-cartao ac-pacientes"><h2>Seus pacientes <span>{pacientes.length}</span></h2>

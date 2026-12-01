@@ -6,3 +6,15 @@
 .acli-paciente-detalhes,.acli-bloco,.acli-coluna-principal,.acli-coluna-lateral{min-width:0;overflow-wrap:anywhere}.acli-bloco-cabecalho .material-symbols-outlined,.acli-contato-area .material-symbols-outlined{flex:none}.acli-bloco-cabecalho button,.acli-contato-area button{min-height:44px}.acli-bloco-cabecalho{flex-wrap:wrap}@media(max-width:640px){.acli-bloco{padding:15px}.acli-seletor-rotina{flex-wrap:wrap}.acli-seletor-rotina select{max-width:100%}.acli-contato-area{border:0;padding-left:0}.acli-contato-area button{width:100%}.acli-campo-selecao{min-width:0;max-width:100%}}
 
 .acli-icone-svg{flex:none;color:var(--verde);vertical-align:middle}
+
+/* Análise e encerramento: fluxo exclusivo da ocorrência. */
+.acli-badge.azul{background:#e4efff;color:#24578a}
+.acli-link-ocorrencia{display:inline-flex;align-items:center;gap:5px;color:var(--verde);font-size:12px;font-weight:700;text-decoration:none}
+.acli-link-ocorrencia:hover{text-decoration:underline}.acli-link-ocorrencia .material-symbols-outlined{font-size:16px}
+.acli-alerta[id]{scroll-margin-top:100px}.acli-alerta[id]:target{outline:2px solid #008378;outline-offset:3px}
+.acli-alerta.acli-ocorrencia-encerrada{background:#f5fbf8;border-color:#c9e4d9}
+.acli-nota-ocorrencia{display:grid;gap:5px;padding:12px;margin-top:12px;border:1px solid #cfe6df;border-radius:10px;background:#fff;overflow-wrap:anywhere}
+.acli-nota-ocorrencia strong{font-size:12px;color:var(--verde)}.acli-nota-ocorrencia p{margin:0;white-space:pre-wrap}.acli-nota-ocorrencia time,.acli-nota-ocorrencia small{font-size:11px;color:#647873}
+.acli-form-ocorrencia{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #e1e8e5;min-width:0}
+.acli-form-ocorrencia label{font-size:12px;font-weight:700;color:#284541}.acli-form-ocorrencia textarea{width:100%;box-sizing:border-box;min-height:100px;resize:vertical;padding:10px;border:1px solid #bcd4ce;border-radius:9px;background:#fff;font:inherit;font-size:13px;color:#0b1c30}.acli-form-ocorrencia textarea:focus{outline:2px solid #008378;outline-offset:1px}
+.acli-form-ocorrencia small{font-size:11px;color:#647873}.acli-form-ocorrencia-acoes{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.acli-alerta button.acli-confirmar-ocorrencia{background:#00685f;color:#fff;border-color:#00685f}.acli-alerta button:disabled{opacity:.55;cursor:not-allowed}.acli-acoes-ocorrencia{margin-top:10px}.acli-acoes-ocorrencia:empty{display:none}

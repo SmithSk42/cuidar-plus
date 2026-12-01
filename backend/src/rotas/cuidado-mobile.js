@@ -32,19 +32,18 @@ rotasCuidadoMobile.get('/historico',async(req,res,next)=>{
   try{
     const acesso=await vinculo(banco,req.usuarioDomiciliar.id,pacienteId);
     if(!acesso?.pode_ver_evolucao)return res.status(403).json({erro:'Sem autorização para consultar o histórico.'});
-    const [checkins]=await banco.execute(`SELECT c.id,c.rotina_id,r.titulo AS rotina,c.registrado_por_usuario_id AS autor_id,
+    const [checkins]=await banco.execute(`SELECT c.id,c.rotina_id,r.titulo AS rotina,r.versao,c.registrado_por_usuario_id AS autor_id,
        DATE_FORMAT(c.data_registro,'%Y-%m-%d') AS data, c.nivel_dor,c.observacoes_paciente,c.criado_em,
        (SELECT COUNT(*) FROM correcoes_checkins cc WHERE cc.checkin_id=c.id) AS correcoes
        FROM checkins c JOIN rotinas r ON r.id=c.rotina_id AND r.paciente_id=c.paciente_id
        WHERE c.paciente_id=? ORDER BY c.data_registro DESC,c.id DESC LIMIT 60`,[pacienteId]);
     if(checkins.length){
       const ids=checkins.map(c=>c.id);
-      const [itens]=await banco.query(`SELECT ci.checkin_id,ci.rotina_item_id,e.nome,ci.concluido,ci.resultado,ci.motivo_nao_realizacao
-        FROM checkins_itens ci JOIN rotinas_itens ri ON ri.id=ci.rotina_item_id
-        JOIN exercicios e ON e.id=ri.exercicio_id
+      const [itens]=await banco.query(`SELECT ci.checkin_id,ci.rotina_item_id,ci.snapshot_nome AS nome,ci.snapshot_series AS series,ci.snapshot_repeticoes AS repeticoes,ci.snapshot_duracao_minutos AS duracao_minutos,ci.snapshot_reconstituido,ci.concluido,ci.resultado,ci.motivo_nao_realizacao
+        FROM checkins_itens ci
         WHERE ci.checkin_id IN (${ids.map(()=>'?').join(',')}) ORDER BY ci.rotina_item_id`,ids);
       for(const c of checkins)c.itens=itens.filter(i=>Number(i.checkin_id)===Number(c.id)).map(i=>({
-        rotina_item_id:i.rotina_item_id,nome:i.nome,
+        rotina_item_id:i.rotina_item_id,nome:i.nome,series:i.series,repeticoes:i.repeticoes,duracao_minutos:i.duracao_minutos,snapshot_reconstituido:Boolean(i.snapshot_reconstituido),
         situacao:i.resultado||(i.concluido?'Realizado':'Nao_Realizado'),
         motivo_nao_realizacao:i.motivo_nao_realizacao
       }));
@@ -62,7 +61,7 @@ rotasCuidadoMobile.get('/historico',async(req,res,next)=>{
         WHERE reg.paciente_id=? ORDER BY reg.data_programada DESC,reg.horario_programado DESC LIMIT 80`,[pacienteId]);
     }
     const [ocorrencias]=await banco.execute(`SELECT id,tipo,descricao,intensidade_dor,status,ocorrido_em,criado_em
-      FROM ocorrencias WHERE paciente_id=? ORDER BY ocorrido_em DESC,id DESC LIMIT 60`,[pacienteId]);
+      FROM ocorrencias WHERE paciente_id=? AND gerada_por_alerta=FALSE ORDER BY ocorrido_em DESC,id DESC LIMIT 60`,[pacienteId]);
     res.json({checkins,medicamentos,ocorrencias});
   }catch(e){next(e);}
 });

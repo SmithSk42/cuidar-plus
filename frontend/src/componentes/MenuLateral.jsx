@@ -1,7 +1,9 @@
+import LogoCuidar from './LogoCuidar.jsx';
 import {Link, NavLink} from 'react-router-dom';
 import ConfirmacaoSaida from './ConfirmacaoSaida.jsx';
+import Icone from './IconeDashboard.jsx';
 
-const icones = {dashboard:'grid_view',acompanhamento:'monitor_heart',alertas:'notifications_active',relatorios:'analytics',agenda:'calendar_today',configuracoes:'settings'};
+const icones = {dashboard:'grid_view',acompanhamento:'clinical_notes',alertas:'notifications_active',relatorios:'analytics',agenda:'calendar_today',configuracoes:'tune'};
 const navegacao = [
   {id:'dashboard',nome:'Dashboard',to:'/dashboard'},
   {id:'acompanhamento',nome:'Acompanhamento',to:'/acompanhamento-clinico'},
@@ -10,7 +12,6 @@ const navegacao = [
   {id:'agenda',nome:'Agenda'},
   {id:'configuracoes',nome:'Configurações'}
 ];
-const Icone = ({nome}) => <span className="material-symbols-outlined" aria-hidden="true">{nome}</span>;
 function iniciais(nome='') {return nome.trim().split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase()||'CP';}
 
 export default function MenuLateral({aberto=false, aoFechar, usuario, aoSair, alertasUrgentes=0, visualizacao=false}) {
@@ -19,7 +20,7 @@ export default function MenuLateral({aberto=false, aoFechar, usuario, aoSair, al
     <aside className={`cd-lateral ${aberto?'cd-lateral-aberta':''}`}>
       <div>
         <Link to="/dashboard" onClick={aoFechar} className="cd-logo no-underline" aria-label="Cuidar+ — voltar à dashboard">
-          <span className="cd-logo-icone"><Icone nome="cardiology"/></span><b>Cuidar<span>+</span></b>
+          <LogoCuidar tamanho={36}/><span className="cd-logo-texto"><b>Cuidar<span>+</span></b><small>Clínico SaaS</small></span>
         </Link>
         <nav aria-label="Menu principal">
           {navegacao.map(item => item.to ?

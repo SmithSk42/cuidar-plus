@@ -1,3 +1,4 @@
+import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../servicos/api.js';
 import {Link, useSearchParams} from 'react-router-dom';
@@ -50,7 +51,8 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [carregando, setCarregando] = useState(true);
-  const [processandoAlerta, setProcessandoAlerta] = useState(null);
+  const [edicaoOcorrencia, setEdicaoOcorrencia] = useState(null);
+  const [erroOcorrencia, setErroOcorrencia] = useState('');
   const [processandoOcorrencia, setProcessandoOcorrencia] = useState(null);
   const [mostrarContato, setMostrarContato] = useState(false);
   const [rotinaEdicao,setRotinaEdicao]=useState(null);
@@ -91,12 +93,14 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
     return () => { ativo = false; };
   }, [pacienteId, pacientesProntos, recarregar]);
 
-  useAtualizacaoVisivel(async(ativo)=>{if(pacienteId&&!isNovaRotinaModalOpen&&!processandoAlerta&&!processandoOcorrencia)await recarregar(pacienteId,ativo);},Boolean(pacienteId)&&pacientesProntos,45000,[pacienteId,token,isNovaRotinaModalOpen,processandoAlerta,processandoOcorrencia]);
+  useAtualizacaoVisivel(async(ativo)=>{if(pacienteId&&!isNovaRotinaModalOpen&&!edicaoOcorrencia&&!processandoOcorrencia)await recarregar(pacienteId,ativo);},Boolean(pacienteId)&&pacientesProntos,45000,[pacienteId,token,isNovaRotinaModalOpen,edicaoOcorrencia?.id,processandoOcorrencia]);
 
   function selecionarPaciente(valor) {
     const id = Number(valor) || null;
     setPacienteId(id);
     setMostrarContato(false);
+    setEdicaoOcorrencia(null);
+    setErroOcorrencia('');
     setRotinaEdicao(null);
     const proximos = new URLSearchParams(parametros);
     if (id) proximos.set('paciente_id', String(id));
@@ -104,28 +108,32 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
     definirParametros(proximos, {replace:true});
   }
 
-  async function resolverAlerta(alerta) {
-    if (!window.confirm('Marcar este alerta como resolvido no painel? Isso não confirma resolução clínica.')) return;
-    setErro(''); setAviso(''); setProcessandoAlerta(alerta.id);
-    try {
-      await apiRequest(`/api/acompanhamento-clinico/${pacienteId}/alertas/${alerta.id}`, {
-        method: 'PATCH', token, body: { status: 'Resolvido' }
-      });
-      await recarregar(pacienteId);
-      setAviso('Alerta marcado como resolvido no painel.');
-    } catch (e) { setErro(e.message); }
-    finally { setProcessandoAlerta(null); }
+  function abrirEdicaoOcorrencia(ocorrencia,status){
+    setErroOcorrencia('');
+    setEdicaoOcorrencia({id:ocorrencia.id,status,descricao:''});
   }
 
-  async function atualizarOcorrencia(ocorrencia,status){
-    setErro('');setAviso('');setProcessandoOcorrencia(ocorrencia.id);
+  async function atualizarOcorrencia(evento,ocorrencia){
+    evento.preventDefault();
+    if(!edicaoOcorrencia||edicaoOcorrencia.id!==ocorrencia.id||processandoOcorrencia)return;
+    const {status,descricao}=edicaoOcorrencia;
+    const nota=descricao.trim();
+    if(status==='Em_Analise'&&!nota){setErroOcorrencia('Descreva a análise antes de salvar.');return;}
+    setErro('');setAviso('');setErroOcorrencia('');setProcessandoOcorrencia(ocorrencia.id);
     try{
       await apiRequest(`/api/acompanhamento-clinico/${pacienteId}/ocorrencias/${ocorrencia.id}`,{
-        method:'PATCH',token,body:{status}
+        method:'PATCH',token,body:{status,descricao:nota}
       });
-      await recarregar(pacienteId);
-      setAviso('Andamento atualizado. Isso não significa resolução clínica.');
-    }catch(e){setErro(e.message);}finally{setProcessandoOcorrencia(null);}
+      // A gravação foi confirmada. Não mantém a ação disponível caso a atualização falhe.
+      const agora=new Date().toISOString();
+      setDados(anterior=>anterior&&({...anterior,
+        ocorrencias:anterior.ocorrencias.map(o=>o.id===ocorrencia.id?{...o,status,...(status==='Em_Analise'?{descricao_analise:nota,analisado_em:agora}:{descricao_encerramento:nota||null,encerrado_em:agora})}:o),
+        alertas:status==='Encerrado'?anterior.alertas.filter(a=>Number(a.ocorrencia_id)!==Number(ocorrencia.id)):anterior.alertas
+      }));
+      setEdicaoOcorrencia(null);
+      setAviso(status==='Em_Analise'?'Análise registrada. O alerta continua pendente.':'Ocorrência encerrada. O alerta vinculado saiu das notificações.');
+      try{await recarregar(pacienteId);}catch{setErro('Andamento salvo, mas não foi possível atualizar os dados. Tente atualizar a página.');}
+    }catch(e){setErroOcorrencia(e.message);}finally{setProcessandoOcorrencia(null);}
   }
 
   const paciente = dados?.paciente;
@@ -138,7 +146,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
 
   return <div className="acli-app">
     <header className="acli-topo">
-      <Link to="/dashboard" className="acli-logo" aria-label="Cuidar+ - Dashboard"><span className="acli-icone-logo"><Icone nome="cardiology"/></span>Cuidar<span>+</span></Link>
+      <Link to="/dashboard" className="acli-logo" aria-label="Cuidar+ - Dashboard"><LogoCuidar tamanho={36}/>Cuidar<span>+</span></Link>
       <div className="acli-topo-direita"><span className="acli-descricao">Acompanhamento clínico domiciliar</span><span className="acli-avatar-prof">{iniciais(sessao.usuario?.nome)}</span><div className="acli-profissional"><b>{sessao.usuario?.nome}</b><small>Fisioterapeuta</small></div><ConfirmacaoSaida aoSair={aoSair} className="acli-sair">Sair</ConfirmacaoSaida></div>
     </header>
 
@@ -148,7 +156,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
       <section className="acli-seletor-card" aria-label="Seleção de paciente">
         <div><div className="acli-etiqueta">PAINEL DO FISIOTERAPEUTA</div><h1>Acompanhamento do paciente</h1><p>Consulte as rotinas, os registros domiciliares e as ocorrências de cada paciente.</p></div>
         <label className="acli-campo-selecao">Selecionar paciente
-          <select aria-label="Selecionar paciente" value={pacienteId ?? ''} onChange={e => selecionarPaciente(e.target.value)} disabled={!pacientes.length||isNovaRotinaModalOpen||Boolean(processandoAlerta)||Boolean(processandoOcorrencia)}>
+          <select aria-label="Selecionar paciente" value={pacienteId ?? ''} onChange={e => selecionarPaciente(e.target.value)} disabled={!pacientes.length||isNovaRotinaModalOpen||Boolean(edicaoOcorrencia)||Boolean(processandoOcorrencia)}>
             {!pacientes.length && <option value="">Nenhum paciente cadastrado</option>}
             {pacientes.map(p => <option key={p.id} value={p.id}>{p.nome} — {p.status}</option>)}
           </select>
@@ -179,11 +187,11 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
               {dados.rotinas.length ? <>
                 <label className="acli-seletor-rotina">Rotina a visualizar
                   <select value={rotinaId ?? ''} onChange={e => {setRotinaId(Number(e.target.value));}}>
-                    {dados.rotinas.map(r => <option value={r.id} key={r.id}>{r.titulo} — {r.status}</option>)}
+                    {dados.rotinas.map(r => <option value={r.id} key={r.id}>{r.titulo} — v{r.versao||1} — {r.status}</option>)}
                   </select>
                 </label>
                 {rotina && <>
-                  <div className="acli-rotina-resumo"><div><h3>{rotina.titulo}</h3><span>Início: {dataBrasileira(rotina.data_inicio)}{rotina.data_fim ? ` · Fim: ${dataBrasileira(rotina.data_fim)}` : ' · Sem data final'}</span></div><span className={`acli-badge ${rotina.status === 'Ativa' ? 'verde' : 'neutro'}`}>{rotina.status}</span></div>
+                  <div className="acli-rotina-resumo"><div><h3>{rotina.titulo} · v{rotina.versao||1}</h3><span>Início: {dataBrasileira(rotina.data_inicio)}{rotina.data_fim ? ` · Fim: ${dataBrasileira(rotina.data_fim)}` : ' · Sem data final'}</span></div><span className={`acli-badge ${rotina.status === 'Ativa' ? 'verde' : 'neutro'}`}>{rotina.status}</span></div>
                   
                   <div>
                   
@@ -206,22 +214,32 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
           </div>
 
           <aside className="acli-coluna-lateral">
-            <section className="acli-bloco accli-alertas"><div className="acli-bloco-cabecalho"><div><h2><Icone nome="notifications_active"/> Alertas do paciente</h2><p>Ocorrências que exigem análise profissional.</p></div>{alertasPendentes.length > 0 && <span className="acli-badge laranja">{alertasPendentes.length} pendente(s)</span>}</div>
-              {alertasPendentes.length ? alertasPendentes.map(a => <article key={a.id} className={`acli-alerta ${a.nivel_urgencia === 'Urgente' ? 'urgente' : ''}`}><div className="acli-alerta-topo"><span className="acli-badge laranja">{a.nivel_urgencia}</span><time>{dataBrasileira(a.criado_em, true)}</time></div><p>{a.descricao}</p><button type="button" disabled={processandoAlerta === a.id} onClick={() => resolverAlerta(a)}><Icone nome="check_circle"/>{processandoAlerta === a.id ? 'Salvando...' : 'Marcar como resolvido'}</button></article>) : <CartaoVazio icone="verified" titulo="Nenhum alerta pendente" descricao="Os alertas são gerados a partir dos eventos registrados. Este painel não é um serviço de emergência."/>}
-              {(dados.alertas.length > alertasPendentes.length) && <details className="acli-historico-alertas"><summary>Ver alertas concluídos ({dados.alertas.length - alertasPendentes.length})</summary>{dados.alertas.filter(a => a.status !== 'Pendente').map(a => <p key={a.id}><b>{a.status}:</b> {a.descricao} <small>{dataBrasileira(a.resolvido_em || a.criado_em)}</small></p>)}</details>}
+            <section className="acli-bloco accli-alertas"><div className="acli-bloco-cabecalho"><div><h2><Icone nome="notifications_active"/> Alertas do paciente</h2><p>Ocorrências que exigem análise profissional. Registre o andamento em Ocorrências domiciliares.</p></div>{alertasPendentes.length > 0 && <span className="acli-badge laranja">{alertasPendentes.length} pendente(s)</span>}</div>
+              {alertasPendentes.length ? alertasPendentes.map(a => <article key={a.id} className={`acli-alerta ${a.nivel_urgencia === 'Urgente' ? 'urgente' : ''}`}><div className="acli-alerta-topo"><span className="acli-badge laranja">{a.nivel_urgencia==='Atencao'?'Atenção':a.nivel_urgencia}</span><time>{dataBrasileira(a.criado_em, true)}</time></div><p>{a.descricao}</p>{a.ocorrencia_id&&<a className="acli-link-ocorrencia" href={`#ocorrencia-${a.ocorrencia_id}`}>Ver ocorrência <Icone nome="arrow_downward"/></a>}</article>) : <CartaoVazio icone="verified" titulo="Nenhum alerta pendente" descricao="Os alertas são gerados a partir dos eventos registrados. Este painel não é um serviço de emergência."/>}
             </section>
             <section className="acli-bloco">
-              <div className="acli-bloco-cabecalho"><div><h2><Icone nome="assignment_late"/> Ocorrências domiciliares</h2><p>Relatos enviados pelo paciente ou cuidador. Acompanhe sem presumir atendimento imediato.</p></div>
+              <div className="acli-bloco-cabecalho"><div><h2><Icone nome="assignment_late"/> Ocorrências domiciliares</h2><p>Relatos domiciliares e registros automáticos de alertas. Registre a análise e o encerramento do acompanhamento.</p></div>
                 {(dados.ocorrencias||[]).filter(o=>o.status==='Novo').length>0&&<span className="acli-badge laranja">{dados.ocorrencias.filter(o=>o.status==='Novo').length} novo(s)</span>}
               </div>
-              {(dados.ocorrencias||[]).length?dados.ocorrencias.map(o=><article className="acli-alerta" key={o.id}>
-                <div className="acli-alerta-topo"><span className={`acli-badge ${o.status==='Encerrado'?'verde':'laranja'}`}>{o.status==='Em_Analise'?'Em análise':o.status==='Encerrado'?'Encerrado':'Novo'}</span><time>{dataBrasileira(o.ocorrido_em,true)}</time></div>
+              {(dados.ocorrencias||[]).length?dados.ocorrencias.map(o=><article className={`acli-alerta ${o.status==='Encerrado'?'acli-ocorrencia-encerrada':''}`} key={o.id} id={`ocorrencia-${o.id}`}>
+                <div className="acli-alerta-topo"><span className={`acli-badge ${o.status==='Encerrado'?'verde':o.status==='Em_Analise'?'azul':'laranja'}`}>{o.status==='Em_Analise'?'Em análise':o.status==='Encerrado'?'Resolvido':'Novo'}</span><time>{dataBrasileira(o.ocorrido_em,true)}</time></div>
                 <strong>{({Dor:'Dor ou desconforto',Queda:'Queda',Exercicio:'Dificuldade no exercício',Medicamento:'Problema com medicamento',Outro:'Outro problema'})[o.tipo]||o.tipo}</strong>
                 <p>{o.descricao}</p>
                 {o.intensidade_dor!==null&&<p><b>Dor informada:</b> {o.intensidade_dor}/10</p>}
-                <small>Registrado por: {o.registrado_por||'Profissional'}</small>
-                {o.status==='Novo'&&<button type="button" disabled={processandoOcorrencia===o.id} onClick={()=>atualizarOcorrencia(o,'Em_Analise')}><Icone nome="visibility"/> Marcar em análise</button>}
-                {o.status==='Em_Analise'&&<button type="button" disabled={processandoOcorrencia===o.id} onClick={()=>atualizarOcorrencia(o,'Encerrado')}><Icone nome="check_circle"/> Encerrar acompanhamento do relato</button>}
+                <small>Registrado por: {o.gerada_por_alerta?'Sistema (alerta automático)':o.registrado_por||'Profissional'}</small>
+                {o.descricao_analise&&<div className="acli-nota-ocorrencia"><strong>Análise profissional</strong><p>{o.descricao_analise}</p><time>{dataBrasileira(o.analisado_em,true)}</time></div>}
+                {o.status==='Encerrado'&&<div className="acli-nota-ocorrencia"><strong>Encerramento do acompanhamento</strong>{o.descricao_encerramento&&<p>{o.descricao_encerramento}</p>}{o.encerrado_em&&<time>{dataBrasileira(o.encerrado_em,true)}</time>}<small>Não implica resolução clínica.</small></div>}
+                {edicaoOcorrencia?.id===o.id?<form className="acli-form-ocorrencia" onSubmit={e=>atualizarOcorrencia(e,o)}>
+                  <label htmlFor={`nota-ocorrencia-${o.id}`}>{edicaoOcorrencia.status==='Em_Analise'?'Descrição da análise':'Observação de encerramento (opcional)'}</label>
+                  <textarea id={`nota-ocorrencia-${o.id}`} rows={4} maxLength={1000} required={edicaoOcorrencia.status==='Em_Analise'} value={edicaoOcorrencia.descricao} onChange={e=>setEdicaoOcorrencia(anterior=>({...anterior,descricao:e.target.value}))} disabled={Boolean(processandoOcorrencia)} placeholder={edicaoOcorrencia.status==='Em_Analise'?'Descreva sua avaliação ou as providências tomadas...':'Registre o motivo ou as providências finais...'}/>
+                  <small>{edicaoOcorrencia.descricao.length}/1000 caracteres · Visível apenas no painel profissional.</small>
+                  {edicaoOcorrencia.status==='Encerrado'&&<small>O alerta vinculado sairá das notificações. Isso não confirma resolução clínica.</small>}
+                  {erroOcorrencia&&<p role="alert" className="acli-aviso-erro">{erroOcorrencia}</p>}
+                  <div className="acli-form-ocorrencia-acoes"><button type="button" disabled={Boolean(processandoOcorrencia)} onClick={()=>{setEdicaoOcorrencia(null);setErroOcorrencia('');}}>Cancelar</button><button type="submit" className="acli-confirmar-ocorrencia" disabled={Boolean(processandoOcorrencia)}>{processandoOcorrencia?'Salvando...':edicaoOcorrencia.status==='Em_Analise'?'Salvar análise':'Confirmar encerramento'}</button></div>
+                </form>:<div className="acli-acoes-ocorrencia">
+                  {o.status==='Novo'&&<button type="button" disabled={Boolean(edicaoOcorrencia)||Boolean(processandoOcorrencia)} onClick={()=>abrirEdicaoOcorrencia(o,'Em_Analise')}><Icone nome="visibility"/> Marcar em análise</button>}
+                  {o.status==='Em_Analise'&&<button type="button" disabled={Boolean(edicaoOcorrencia)||Boolean(processandoOcorrencia)} onClick={()=>abrirEdicaoOcorrencia(o,'Encerrado')}><Icone nome="check_circle"/> Marcar como resolvido</button>}
+                </div>}
               </article>):<CartaoVazio icone="verified" titulo="Sem ocorrências relatadas" descricao="Os relatos enviados pelo portal mobile aparecerão aqui."/>}
             </section>
             {((dados.correcoes_checkins||[]).length+(dados.correcoes_medicamentos||[]).length)>0&&<section className="acli-bloco">
@@ -232,7 +250,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
               </details>
             </section>}
             <section className="acli-bloco"><div className="acli-bloco-cabecalho"><div><h2><Icone nome="calendar_month"/> Linha do tempo</h2><p>Histórico de check-ins e confirmações registradas.</p></div></div>
-              {dados.checkins.length ? <div className="acli-timeline">{dados.checkins.map(c => {const medicamento = confirmacoesPorDia.get(c.data_registro);return <article key={c.id} className="acli-timeline-item"><div className="acli-timeline-data"><b>{dataBrasileira(c.data_registro)}</b><span className={`acli-badge ${Number(c.nivel_dor) >= 7 ? 'laranja' : 'verde'}`}>Dor informada: {c.nivel_dor}/10</span></div><small>{c.rotina_titulo} · {c.origem_registro}</small><div className="acli-metrica-linha"><div><Icone nome="check_circle"/><span>Exercícios</span><b>{c.itens_concluidos} de {c.itens_registrados} registrados</b></div>{medicamento && <div><Icone nome="medication"/><span>Medicamentos</span><b>{medicamento.administrados} administração(ões) confirmada(s) em {medicamento.confirmacoes} registro(s)</b></div>}</div>{c.observacoes_paciente && <p className="acli-relato"><b>Relato:</b> {c.observacoes_paciente}</p>}<span className="acli-autor">Registrado por: {c.registrado_por || 'Não informado'}</span></article>;})}</div> : <CartaoVazio icone="calendar_today" titulo="Nenhum check-in registrado" descricao="O histórico será preenchido pelos registros reais do paciente ou cuidador."/>}
+              {dados.checkins.length ? <div className="acli-timeline">{dados.checkins.map(c => {const medicamento = confirmacoesPorDia.get(c.data_registro);return <article key={c.id} className="acli-timeline-item"><div className="acli-timeline-data"><b>{dataBrasileira(c.data_registro)}</b><span className={`acli-badge ${Number(c.nivel_dor) >= 7 ? 'laranja' : 'verde'}`}>Dor informada: {c.nivel_dor}/10</span></div><small>{c.rotina_titulo} · v{c.versao||1} · {c.origem_registro}</small><div className="acli-metrica-linha"><div><Icone nome="check_circle"/><span>Exercícios</span><b>{c.itens_concluidos} de {c.itens_registrados} registrados</b></div>{medicamento && <div><Icone nome="medication"/><span>Medicamentos</span><b>{medicamento.administrados} administração(ões) confirmada(s) em {medicamento.confirmacoes} registro(s)</b></div>}</div>{c.itens?.length>0&&<details><summary>Exercícios prescritos no registro</summary><ul>{c.itens.map(i=><li key={i.rotina_item_id}>{i.nome} · {i.series} séries × {i.repeticoes} repetições{i.duracao_minutos?` · ${i.duracao_minutos} min`:""} · {i.resultado||(i.concluido?"Realizado":"Nao_Realizado")}{Boolean(i.snapshot_reconstituido)&&" (prescrição recuperada na migração)"}</li>)}</ul></details>}{c.observacoes_paciente && <p className="acli-relato"><b>Relato:</b> {c.observacoes_paciente}</p>}<span className="acli-autor">Registrado por: {c.registrado_por || 'Não informado'}</span></article>;})}</div> : <CartaoVazio icone="calendar_today" titulo="Nenhum check-in registrado" descricao="O histórico será preenchido pelos registros reais do paciente ou cuidador."/>}
               {dados.registros_medicamentos.length > 0 && <details className="acli-historico-alertas"><summary>Confirmações de medicamentos por dia</summary>{dados.registros_medicamentos.map(m => <p key={m.data}><b>{dataBrasileira(m.data)}:</b> {m.administrados} administrado(s), {m.nao_administrados} não administrado(s), {m.adiados} adiado(s). <small>{m.confirmacoes} registro(s), não necessariamente todas as doses previstas.</small></p>)}</details>}
             </section>
           </aside>

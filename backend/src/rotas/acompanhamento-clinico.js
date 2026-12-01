@@ -1,7 +1,7 @@
 const express = require('express');
 const banco = require('../banco/conexao');
 const { exigirAutenticacao } = require('../intermediarios/autenticacao');
-const { idPositivo, requisicaoInvalida } = require('../utilitarios/validacao');
+const { idPositivo, texto, requisicaoInvalida } = require('../utilitarios/validacao');
 
 const rotasAcompanhamentoClinico = express.Router();
 rotasAcompanhamentoClinico.use(exigirAutenticacao);
@@ -26,7 +26,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     if (!pacientes.length) return res.status(404).json({ erro: 'Paciente não encontrado.' });
 
     const [rotinas] = await banco.execute(`
-      SELECT r.id, r.titulo, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
+      SELECT r.id, r.titulo, r.versao, r.rotina_origem_id, r.revisao, EXISTS(SELECT 1 FROM checkins c WHERE c.rotina_id=r.id) AS tem_checkins, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
              DATE_FORMAT(r.data_inicio, '%Y-%m-%d') AS data_inicio,
              DATE_FORMAT(r.data_fim, '%Y-%m-%d') AS data_fim
       FROM rotinas r
@@ -42,7 +42,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
       JOIN rotinas_itens ri ON ri.rotina_id = r.id
       JOIN exercicios e ON e.id = ri.exercicio_id
       WHERE r.paciente_id = ? AND r.fisioterapeuta_id = ?
-      ORDER BY r.id DESC, ri.id
+      ORDER BY r.id DESC, ri.ordem, ri.id
     `, [pacienteId, req.usuario.id]);
 
     const [medicamentos] = await banco.execute(`
@@ -60,7 +60,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     `, [pacienteId, req.usuario.id]);
 
     const [checkins] = await banco.execute(`
-      SELECT c.id, c.rotina_id, r.titulo AS rotina_titulo,
+      SELECT c.id, c.rotina_id, r.titulo AS rotina_titulo, r.versao,
              DATE_FORMAT(c.data_registro, '%Y-%m-%d') AS data_registro,
              c.nivel_dor, c.observacoes_paciente, c.origem_registro, c.criado_em,
              u.nome AS registrado_por,
@@ -71,10 +71,15 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
       LEFT JOIN usuarios_domiciliares u ON u.id = c.registrado_por_usuario_id
       LEFT JOIN checkins_itens ci ON ci.checkin_id = c.id
       WHERE c.paciente_id = ? AND r.fisioterapeuta_id = ?
-      GROUP BY c.id, r.titulo, u.nome
+      GROUP BY c.id, r.titulo, r.versao, u.nome
       ORDER BY c.data_registro DESC, c.id DESC LIMIT 40
     `, [pacienteId, req.usuario.id]);
 
+    if(checkins.length){
+      const ids=checkins.map(c=>c.id);
+      const [snapshots]=await banco.query(`SELECT checkin_id,rotina_item_id,snapshot_nome AS nome,snapshot_series AS series,snapshot_repeticoes AS repeticoes,snapshot_duracao_minutos AS duracao_minutos,snapshot_reconstituido,concluido,resultado FROM checkins_itens WHERE checkin_id IN (${ids.map(()=>'?').join(',')}) ORDER BY rotina_item_id`,ids);
+      for(const c of checkins)c.itens=snapshots.filter(i=>Number(i.checkin_id)===Number(c.id));
+    }
     const [registrosMedicamentos] = await banco.execute(`
       SELECT DATE_FORMAT(rm.data_programada, '%Y-%m-%d') AS data,
              COUNT(*) AS confirmacoes,
@@ -90,20 +95,21 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
 
     const [alertas] = await banco.execute(`
       SELECT a.id, a.descricao, a.nivel_urgencia, a.status,
-             a.criado_em, a.resolvido_em
+             a.criado_em, a.resolvido_em, a.ocorrencia_id
       FROM alertas a
-      WHERE a.paciente_id = ? AND a.fisioterapeuta_id = ?
-      ORDER BY (a.status = 'Pendente') DESC, FIELD(a.nivel_urgencia,'Urgente','Atencao','Info'), a.criado_em DESC LIMIT 100
+      WHERE a.paciente_id = ? AND a.fisioterapeuta_id = ? AND a.status = 'Pendente'
+      ORDER BY FIELD(a.nivel_urgencia,'Urgente','Atencao','Info'), a.criado_em DESC
     `, [pacienteId, req.usuario.id]);
 
     const [ocorrencias] = await banco.execute(`
       SELECT o.id,o.tipo,o.descricao,o.intensidade_dor,o.status,o.ocorrido_em,
-             u.nome AS registrado_por
+             u.nome AS registrado_por, o.gerada_por_alerta, o.descricao_analise, o.analisado_em,
+             o.descricao_encerramento, o.encerrado_em
       FROM ocorrencias o
       JOIN pacientes p ON p.id=o.paciente_id
       LEFT JOIN usuarios_domiciliares u ON u.id=o.usuario_domiciliar_id
       WHERE o.paciente_id=? AND p.fisioterapeuta_id=?
-      ORDER BY o.ocorrido_em DESC,o.id DESC LIMIT 60
+      ORDER BY (o.status <> 'Encerrado') DESC,o.ocorrido_em DESC,o.id DESC
     `,[pacienteId,req.usuario.id]);
 
     const [correcoesCheckins] = await banco.execute(`
@@ -180,33 +186,18 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
   }
 });
 
-// O status "Resolvido" significa que o alerta foi tratado no painel,
-// nao que houve resolucao clinica da condicao relatada.
-rotasAcompanhamentoClinico.patch('/:pacienteId/alertas/:alertaId', async (req, res, next) => {
-  const pacienteId = idPositivo(req.params.pacienteId);
-  const alertaId = idPositivo(req.params.alertaId);
-  if (!pacienteId || !alertaId || req.body?.status !== 'Resolvido')
-    return requisicaoInvalida(res, 'Informe um alerta válido e o status Resolvido.');
-
-  try {
-    const [resultado] = await banco.execute(`
-      UPDATE alertas
-      SET status = 'Resolvido'
-      WHERE id = ? AND paciente_id = ? AND fisioterapeuta_id = ? AND status = 'Pendente'
-    `, [alertaId, pacienteId, req.usuario.id]);
-    if (!resultado.affectedRows) return res.status(404).json({ erro: 'Alerta pendente não encontrado.' });
-    return res.json({ mensagem: 'Alerta marcado como resolvido no painel.' });
-  } catch (erro) {
-    return next(erro);
-  }
-});
-
 // Encaminhamento administrativo do relato, nao diagnóstico nem atendimento emergencial.
 rotasAcompanhamentoClinico.patch('/:pacienteId/ocorrencias/:ocorrenciaId',async(req,res,next)=>{
   const pacienteId=idPositivo(req.params.pacienteId),ocorrenciaId=idPositivo(req.params.ocorrenciaId);
   const status=req.body?.status;
   if(!pacienteId||!ocorrenciaId||!['Em_Analise','Encerrado'].includes(status))
     return requisicaoInvalida(res,'Informe ocorrência e status válidos.');
+  const descricao = texto(req.body?.descricao,1000);
+  if (status === 'Em_Analise' && !descricao)
+    return requisicaoInvalida(res,'Informe a descrição da análise (até 1000 caracteres).');
+  if (status === 'Encerrado' && req.body?.descricao != null &&
+      (typeof req.body.descricao !== 'string' || req.body.descricao.trim().length > 1000))
+    return requisicaoInvalida(res,'A observação de encerramento deve ter até 1000 caracteres.');
   let conn;
   try{
     conn=await banco.getConnection();await conn.beginTransaction();
@@ -215,14 +206,16 @@ rotasAcompanhamentoClinico.patch('/:pacienteId/ocorrencias/:ocorrenciaId',async(
       WHERE o.id=? AND o.paciente_id=? FOR UPDATE`,[req.usuario.id,ocorrenciaId,pacienteId]);
     const ocorrencia=rows[0];
     if(!ocorrencia){await conn.rollback();return res.status(404).json({erro:'Ocorrência não encontrada.'});}
-    if(ocorrencia.status==='Encerrado'||(ocorrencia.status==='Em_Analise'&&status==='Em_Analise')){
-      await conn.rollback();return res.status(409).json({erro:'Ocorrência já possui este andamento ou foi encerrada.'});
+    if((status==='Em_Analise'&&ocorrencia.status!=='Novo')||(status==='Encerrado'&&ocorrencia.status!=='Em_Analise')){
+      await conn.rollback();return res.status(409).json({erro:'Andamento inválido. A ocorrência deve passar de Novo para Em análise e depois para Resolvido.'});
     }
-    await conn.execute('UPDATE ocorrencias SET status=? WHERE id=?',[status,ocorrenciaId]);
-    if(status==='Encerrado'){
-      await conn.execute(`UPDATE alertas SET status='Resolvido',
+    if(status==='Em_Analise'){
+      await conn.execute(`UPDATE ocorrencias SET status='Em_Analise', descricao_analise=?, analisado_em=NOW() WHERE id=?`,[descricao,ocorrenciaId]);
+    }else{
+      await conn.execute(`UPDATE ocorrencias SET status='Encerrado', descricao_encerramento=?, encerrado_em=NOW() WHERE id=?`,[descricao,ocorrenciaId]);
+      await conn.execute(`UPDATE alertas SET status='Resolvido', resolvido_em=NOW(),
         comentario_resolucao='Relato encerrado administrativamente no painel. Não implica resolução clínica.'
-        WHERE ocorrencia_id=? AND status='Pendente'`,[ocorrenciaId]);
+        WHERE ocorrencia_id=? AND paciente_id=? AND fisioterapeuta_id=? AND status='Pendente'`,[ocorrenciaId,pacienteId,req.usuario.id]);
     }
     await conn.execute(`INSERT INTO auditoria_acessos(tipo_ator,ator_id,paciente_id,acao,recurso,recurso_id)
       VALUES('Fisioterapeuta',?,? ,?,'ocorrencias',?)`,[req.usuario.id,pacienteId,`Alterou ocorrência para ${status}`,String(ocorrenciaId)]);

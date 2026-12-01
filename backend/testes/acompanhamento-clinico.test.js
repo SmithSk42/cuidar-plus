@@ -13,7 +13,7 @@ test('painel individual exige autenticação e filtra pelo fisioterapeuta', () =
   assert.match(rota, /p\.fisioterapeuta_id = \?/);
   assert.match(rota, /r\.fisioterapeuta_id = \?/);
   assert.match(rota, /a\.fisioterapeuta_id = \?/);
-  assert.match(rota, /WHERE id = \? AND paciente_id = \? AND fisioterapeuta_id = \? AND status = 'Pendente'/);
+  assert.match(rota, /WHERE ocorrencia_id=\? AND paciente_id=\? AND fisioterapeuta_id=\? AND status='Pendente'/);
 });
 
 test('painel individual usa somente tabelas existentes no SQL consolidado', () => {
