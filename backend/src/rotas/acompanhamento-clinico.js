@@ -26,7 +26,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     if (!pacientes.length) return res.status(404).json({ erro: 'Paciente não encontrado.' });
 
     const [rotinas] = await banco.execute(`
-      SELECT r.id, r.titulo, r.versao, r.rotina_origem_id, r.revisao, EXISTS(SELECT 1 FROM checkins c WHERE c.rotina_id=r.id) AS tem_checkins, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
+      SELECT r.id, r.titulo, r.versao, r.rotina_origem_id, r.revisao, (SELECT motivo FROM rotinas_interrupcoes i WHERE i.rotina_id=r.id ORDER BY i.id DESC LIMIT 1) AS motivo_interrupcao, (SELECT observacoes FROM rotinas_interrupcoes i WHERE i.rotina_id=r.id ORDER BY i.id DESC LIMIT 1) AS observacoes_interrupcao, EXISTS(SELECT 1 FROM checkins c WHERE c.rotina_id=r.id) AS tem_checkins, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
              DATE_FORMAT(r.data_inicio, '%Y-%m-%d') AS data_inicio,
              DATE_FORMAT(r.data_fim, '%Y-%m-%d') AS data_fim
       FROM rotinas r

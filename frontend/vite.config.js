@@ -25,6 +25,11 @@ export default defineConfig({
         strictPort: true,
         allowedHosts: dominiosPermitidos,
         proxy: proxyApi,
+        headers: {
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'no-referrer',
+        },
     },
 
     // Ambiente de produção (preview)
@@ -34,5 +39,10 @@ export default defineConfig({
         strictPort: true,
         allowedHosts: dominiosPermitidos,
         proxy: proxyApi,
+        headers: {
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'no-referrer',
+        },
     },
 });

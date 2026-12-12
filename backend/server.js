@@ -27,9 +27,18 @@ if (
 }
 
 const aplicacao = express();
+const { criarLimite } = require('./src/intermediarios/limite-publico');
+const limiteLogin = criarLimite({ maximo: 60 });
+const limiteConvites = criarLimite({ maximo: 120 });
 
 aplicacao.disable('x-powered-by');
 aplicacao.disable('etag');
+aplicacao.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 
 const origens = [...(process.env.ORIGEM_FRONTEND || 'http://localhost:5173').split(','), process.env.ORIGEM_PUBLICA_FRONTEND].filter(Boolean).map(x=>x.trim());
 
@@ -55,6 +64,8 @@ aplicacao.get('/api/saude', async (_req, res, next) => {
   }
 });
 
+aplicacao.post(['/api/login', '/api/cuidado/login'], limiteLogin);
+aplicacao.post(['/api/convites-profissionais/validar', '/api/convites-profissionais/cadastrar', '/api/cuidado/ativar', '/api/cuidado/convite-status'], limiteConvites);
 aplicacao.use('/api', rotasAutenticacao);
 aplicacao.use('/api/convites-profissionais', rotasConvitesProfissionais);
 aplicacao.use('/api/dashboard', rotasDashboard);

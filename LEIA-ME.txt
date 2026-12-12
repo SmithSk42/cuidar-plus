@@ -1,3 +1,1 @@
-Adicione ao frontend/.env.local (sem apagar outras variáveis):
-VITE_ORIGEM_PUBLICA=https://SEU-ENDERECO.trycloudflare.com
-Sem barra final. Reinicie apenas o frontend; se usar build, gere novo build. Atualize a variável se mudar o túnel. Não inclua tokens. A prévia depende do WhatsApp.
+Faça backup. Execute apenas database/migracao_ciclo_rotinas.sql no banco existente. Substitua os arquivos na raiz do projeto. Reinicie backend e gere novo build frontend. O SQL cuida_mais.sql recria o banco e inclui dados de teste: não execute sobre dados existentes.

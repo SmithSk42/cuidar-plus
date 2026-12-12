@@ -5,11 +5,24 @@ import CadastroProfissional from './paginas/CadastroProfissional.jsx';
 import PortalAutenticacao from './PortalAutenticacao.jsx';
 import PortalCuidador from './paginas/PortalCuidador.jsx';
 import Dashboard from './paginas/Dashboard.jsx';
+import { CHAVE_TOKEN_DOMICILIAR } from './contextos/contexto-domiciliar.js';
 import { ProvedorSessaoDomiciliar } from './contextos/SessaoDomiciliar.jsx';
 import './index.css';
 
+// A rota inicial escolhe o portal; a autorização continua a cargo da API.
+function InicioAplicativo(){
+  try {
+    const profissional=JSON.parse(sessionStorage.getItem('cuidar-fisioterapeuta-session'));
+    if(profissional?.token && profissional.usuario?.perfil==='fisioterapeuta') return <Navigate to="/dashboard" replace/>;
+  } catch { /* sessão indisponível */ }
+  try {
+    if(localStorage.getItem(CHAVE_TOKEN_DOMICILIAR)) return <Navigate to="/cuidado" replace/>;
+  } catch { /* armazenamento indisponível */ }
+  return <Navigate to="/dashboard" replace/>;
+}
+
 function Aplicacao(){return <BrowserRouter><Routes>
-  <Route path="/" element={<Navigate to="/dashboard" replace/>}/>
+  <Route path="/" element={<InicioAplicativo/>}/>
   <Route path="/cadastro-profissional" element={<CadastroProfissional/>}/>
   <Route path="/login" element={<PortalAutenticacao/>}/>
   <Route path="/dashboard" element={<PortalAutenticacao/>}/>

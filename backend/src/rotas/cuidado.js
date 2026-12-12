@@ -104,17 +104,19 @@ rotasCuidado.post('/ativar', async (req, res, next) => {
 rotasCuidado.post('/login', async (req, res, next) => {
   const email = emailValido(req.body?.email);
   const senha = req.body?.senha;
-  if (!email || typeof senha !== 'string' || !senha || senha.length > 128) {
+  if (!email || typeof senha !== 'string' || !senha || Buffer.byteLength(senha, 'utf8') > 72) {
     return requisicaoInvalida(res, 'Informe e-mail e senha validos.');
   }
 
   const chave = `${req.ip}:${email}`;
   const agora = Date.now();
+  for (const [k, v] of tentativasLogin) if (v.ate <= agora) tentativasLogin.delete(k);
   const controle = tentativasLogin.get(chave);
   if (controle && controle.ate > agora && controle.contagem >= 8) {
     return res.status(429).json({ erro: 'Muitas tentativas. Tente novamente em 15 minutos.' });
   }
 
+  tentativasLogin.set(chave, { contagem: (controle?.contagem || 0) + 1, ate: controle?.ate || agora + 15 * 60_000 });
   try {
     const [linhas] = await banco.execute(
       'SELECT id, nome, email, senha_hash, ativo, modo FROM usuarios_domiciliares WHERE email = ? LIMIT 1',
@@ -125,10 +127,6 @@ rotasCuidado.post('/login', async (req, res, next) => {
     const hashFalso = '$2b$12$C6UzMDM.H6dfI/f/IKcEeOeG0C.BmT9T8xHlYfXLaZ5IrI0jOs5P6';
     const senhaCorreta = await bcrypt.compare(senha, usuario?.senha_hash || hashFalso);
     if (!usuario?.ativo || usuario.modo==='Dispositivo' || !senhaCorreta) {
-      tentativasLogin.set(chave, {
-        ate: agora + 15 * 60_000,
-        contagem: (controle?.ate > agora ? controle.contagem : 0) + 1
-      });
       return res.status(401).json({ erro: 'E-mail ou senha incorretos.' });
     }
     tentativasLogin.delete(chave);
@@ -202,7 +200,8 @@ rotasCuidado.get('/meu-dia',exigirAcessoDomiciliar,async(req,res,next)=>{
       JOIN medicamentos m ON m.id=mp.medicamento_id
       JOIN horarios_medicamentos hm ON hm.medicamento_paciente_id=mp.id AND hm.ativo=TRUE
       LEFT JOIN registros_medicamentos reg ON reg.horario_id=hm.id AND reg.data_programada=CURDATE()
-      JOIN vinculos_cuidado v ON v.paciente_id=mp.paciente_id AND v.usuario_id=?
+      JOIN pacientes p ON p.id=mp.paciente_id AND p.status='Ativo'
+    JOIN vinculos_cuidado v ON v.paciente_id=mp.paciente_id AND v.usuario_id=?
         AND v.status='Ativo' AND v.pode_ver_medicamentos=TRUE
       WHERE rm.rotina_id IN (${ids.map(()=>'?').join(',')})
       AND (hm.dias_semana IS NULL OR FIND_IN_SET(ELT(WEEKDAY(CURDATE())+1,'Seg','Ter','Qua','Qui','Sex','Sab','Dom'),hm.dias_semana)>0)
@@ -269,6 +268,7 @@ rotasCuidado.post('/medicamentos/registrar',exigirAcessoDomiciliar,async(req,res
     conexao=await banco.getConnection();await conexao.beginTransaction();
     const [registros]=await conexao.execute(`SELECT hm.id AS horario_id,mp.id AS medicamento_paciente_id,mp.paciente_id
     FROM horarios_medicamentos hm JOIN medicamentos_pacientes mp ON mp.id=hm.medicamento_paciente_id
+    JOIN pacientes p ON p.id=mp.paciente_id AND p.status='Ativo'
     JOIN vinculos_cuidado v ON v.paciente_id=mp.paciente_id AND v.usuario_id=? AND v.status='Ativo' AND v.pode_registrar=TRUE AND v.pode_ver_medicamentos=TRUE
     JOIN rotinas_medicamentos rm ON rm.medicamento_paciente_id=mp.id
     JOIN rotinas r ON r.id=rm.rotina_id AND r.status='Ativa' AND r.data_inicio<=CURDATE() AND (r.data_fim IS NULL OR r.data_fim>=CURDATE())

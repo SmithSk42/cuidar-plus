@@ -5,7 +5,7 @@ async function principal(){
   const senha=process.env.SENHA_FISIOTERAPEUTA_INICIAL;
   const email=(process.env.EMAIL_FISIOTERAPEUTA_INICIAL||'fisio@cuidarplus.com').toLowerCase();
   const nome=process.env.NOME_FISIOTERAPEUTA_INICIAL||'Fisioterapeuta Teste';
-  const crefito=process.env.CREFITO_FISIOTERAPEUTA_INICIAL||'TESTE-001';
+  const crefito=process.env.CREFITO_FISIOTERAPEUTA_INICIAL||null;
   if(!senha||senha.length<12)throw Error('Configure SENHA_FISIOTERAPEUTA_INICIAL com pelo menos 12 caracteres no backend/.env.');
   const [existentes]=await banco.execute('SELECT id FROM fisioterapeutas WHERE email=? LIMIT 1',[email]);
   if(existentes.length) {console.log('Conta já cadastrada. Nada foi alterado: '+email);return;}

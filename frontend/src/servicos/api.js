@@ -1,5 +1,5 @@
 // Em desenvolvimento, o Vite encaminha /api ao backend. Também funciona pelo IP do notebook no celular.
-const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const API_URL = ''; // Mesma origem: proxy /api do Vite.
 
 export async function apiRequest(path, options = {}) {
   const { token, ...fetchOptions } = options;

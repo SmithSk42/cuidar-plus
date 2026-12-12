@@ -12,7 +12,7 @@ export default function CadastroProfissional() {
   const token = localizacao.hash.slice(1);
   const [estado, definirEstado] = useState('verificando');
   const [erro, definirErro] = useState('');
-  const [dados, definirDados] = useState({ nome: '', email: '', crefito: '', senha: '', confirmacao: '' });
+  const [dados, definirDados] = useState({ nome: '', email: '', senha: '', confirmacao: '' });
   const [emailVinculado, definirEmailVinculado] = useState(false);
   const [enviando, definirEnviando] = useState(false);
   const [mostrarSenha, definirMostrarSenha] = useState(false);
@@ -22,7 +22,7 @@ export default function CadastroProfissional() {
     const controlador = new AbortController();
     definirEstado('verificando'); definirErro('');
     definirEmailVinculado(false);
-    definirDados({ nome: '', email: '', crefito: '', senha: '', confirmacao: '' });
+    definirDados({ nome: '', email: '', senha: '', confirmacao: '' });
     if (!/^[a-f0-9]{64}$/.test(token)) {
       definirEstado('invalido'); definirErro('Abra o link de convite enviado pela equipe do Cuidar+.');
       return;
@@ -45,7 +45,7 @@ export default function CadastroProfissional() {
     definirEnviando(true);
     try {
       await apiRequest('/api/convites-profissionais/cadastrar', { method: 'POST', body: { ...dados, token } });
-      definirDados({ nome: '', email: '', crefito: '', senha: '', confirmacao: '' });
+      definirDados({ nome: '', email: '', senha: '', confirmacao: '' });
       // Retira o segredo da barra de endereço sem disparar uma nova navegação.
       window.history.replaceState(window.history.state, '', '/cadastro-profissional');
       definirEstado('concluido');
@@ -83,13 +83,11 @@ export default function CadastroProfissional() {
           <div className="cp-login-campo"><Icone nome="person"/><input id="cad-nome" autoComplete="name" maxLength={100} value={dados.nome} onChange={e=>alterar('nome',e.target.value)} required placeholder="Seu nome completo" /></div>
           <label htmlFor="cad-email">{emailVinculado ? 'E-mail do convite' : 'E-mail profissional'}</label>
           <div className="cp-login-campo"><Icone nome="mail"/><input id="cad-email" type="email" autoComplete="username" maxLength={150} value={dados.email} readOnly={emailVinculado} onChange={e=>{ if (!emailVinculado) alterar('email',e.target.value); }} placeholder="Seu e-mail profissional" required /></div>
-          <label htmlFor="cad-crefito">Registro profissional (CREFITO)</label>
-          <div className="cp-login-campo"><Icone nome="badge"/><input id="cad-crefito" maxLength={30} value={dados.crefito} onChange={e=>alterar('crefito',e.target.value)} required placeholder="Ex.: CREFITO-7 123456-F" /></div>
           <label htmlFor="cad-senha">Senha de acesso</label>
           <div className="cp-login-campo"><Icone nome="lock"/><input id="cad-senha" type={mostrarSenha?'text':'password'} autoComplete="new-password" minLength={12} maxLength={72} value={dados.senha} onChange={e=>alterar('senha',e.target.value)} required placeholder="Pelo menos 12 caracteres"/><button className="cp-login-mostrar" type="button" aria-label={mostrarSenha?'Ocultar senhas':'Mostrar senhas'} aria-pressed={mostrarSenha} onClick={()=>definirMostrarSenha(v=>!v)}><Icone nome={mostrarSenha?'visibility_off':'visibility'}/></button></div>
           <label htmlFor="cad-confirmacao">Confirmar senha</label>
           <div className="cp-login-campo"><Icone nome="lock"/><input id="cad-confirmacao" type={mostrarSenha?'text':'password'} autoComplete="new-password" minLength={12} maxLength={72} value={dados.confirmacao} onChange={e=>alterar('confirmacao',e.target.value)} required placeholder="Repita sua senha"/></div>
-          <div className="cp-cadastro-nota">Ambiente de avaliação: utilize apenas dados fictícios de pacientes. O registro informado não é verificado automaticamente.</div>
+          <div className="cp-cadastro-nota">Ambiente de avaliação: utilize apenas dados fictícios de pacientes.</div>
           <button className="cp-login-entrar" type="submit" disabled={enviando}>{enviando?'Criando conta…':'Criar conta profissional'}<Icone nome="arrow_forward"/></button>
         </form>}
         {estado === 'concluido' && <Link className="cp-login-entrar cp-cadastro-link" to="/login">Entrar na plataforma <Icone nome="arrow_forward"/></Link>}

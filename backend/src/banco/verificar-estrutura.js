@@ -5,6 +5,7 @@ const tabelasObrigatorias = [
   "pacientes",
   "exercicios",
   "rotinas",
+  "rotinas_interrupcoes",
   "rotinas_itens",
   "usuarios_domiciliares",
   "vinculos_cuidado",
@@ -34,6 +35,7 @@ const colunasObrigatorias = {
   fisioterapeutas: ['id','nome','crefito','email','senha_hash','ativo'],
   convites_profissionais: ['id','email','token_hash','criado_em','expira_em','usado_em','revogado_em','fisioterapeuta_id'],
   pacientes: ['id','fisioterapeuta_id','nome','data_nascimento','patologia_principal','status'],
+  rotinas_interrupcoes: ['id','rotina_id','tipo','motivo','observacoes','inicio','retomada_em'],
   rotinas: ['id','paciente_id','fisioterapeuta_id','titulo','data_inicio','data_fim','status','dias_semana','substituida_por','rotina_origem_id','versao','revisao'],
   rotinas_itens: ['id','rotina_id','exercicio_id','series','repeticoes','dias_semana','duracao_minutos','ordem'],
   exercicios: ['id','nome','descricao','categoria'],
@@ -72,7 +74,7 @@ async function verificarEstrutura(banco) {
   if (ausentes.length || colunasAusentes.length) {
     throw new Error(`Banco incompatível com a API. Tabelas ausentes: ${ausentes.join(', ')||'nenhuma'}. `+
       `Colunas ausentes: ${colunasAusentes.join(', ')||'nenhuma'}. `+
-      `Se o banco ja existe, execute as migrações necessárias (incluindo database/migracao_atualizacao.sql database/migracao_convites_profissionais.sql e database/migracao_analise_ocorrencias.sql e database/migracao_versionamento_rotinas.sql) com backup.`);
+      `Se o banco ja existe, execute as migrações necessárias (incluindo database/migracao_atualizacao.sql database/migracao_convites_profissionais.sql e database/migracao_analise_ocorrencias.sql e database/migracao_versionamento_rotinas.sql e database/migracao_ciclo_rotinas.sql) com backup.`);
   }
   const [v] = await banco.query(`SELECT TABLE_NAME FROM information_schema.VIEWS
     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('vw_dashboard_pacientes','vw_resumo_medicamentos')`);

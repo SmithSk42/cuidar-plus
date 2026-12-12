@@ -20,7 +20,7 @@ USE cuidar_plus;
 CREATE TABLE fisioterapeutas (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nome VARCHAR(100) NOT NULL,
-    crefito VARCHAR(30) NOT NULL UNIQUE,
+    crefito VARCHAR(30) NULL UNIQUE,
     email VARCHAR(150) NOT NULL UNIQUE,
     senha_hash VARCHAR(255) NOT NULL,
     perfil ENUM('Fisioterapeuta') NOT NULL DEFAULT 'Fisioterapeuta',
@@ -52,7 +52,7 @@ CREATE TABLE pacientes (
     nome_preferido VARCHAR(100) NULL,
     medico_acompanhante VARCHAR(150) NULL,
     objetivo_geral VARCHAR(500) NULL,
-    email VARCHAR(150) UNIQUE NULL,
+    email VARCHAR(150) NULL,
     telefone VARCHAR(20),
     patologia_principal VARCHAR(100) NOT NULL,
 
@@ -68,6 +68,7 @@ CREATE TABLE pacientes (
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
+    CONSTRAINT uk_paciente_profissional_email UNIQUE (fisioterapeuta_id, email),
     CONSTRAINT uk_paciente_profissional UNIQUE (fisioterapeuta_id, id),
     CONSTRAINT fk_paciente_fisioterapeuta
         FOREIGN KEY (fisioterapeuta_id)
@@ -93,7 +94,7 @@ CREATE TABLE rotinas (
     titulo VARCHAR(100) NOT NULL,
     data_inicio DATE NOT NULL,
     data_fim DATE NULL,
-    status ENUM('Ativa', 'Concluida', 'Cancelada', 'Substituida') NOT NULL DEFAULT 'Ativa',
+    status ENUM('Ativa', 'Concluida', 'Cancelada', 'Substituida', 'Suspensa', 'Encerrada') NOT NULL DEFAULT 'Ativa',
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     dias_semana SET('Seg','Ter','Qua','Qui','Sex','Sab','Dom') NULL COMMENT 'NULL = todos os dias; na API atual, rotinas sao diarias',
     substituida_por INT NULL,
@@ -122,6 +123,18 @@ CREATE TABLE rotinas (
     CONSTRAINT fk_rotina_sucessora
         FOREIGN KEY (substituida_por)
         REFERENCES rotinas(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE rotinas_interrupcoes (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ rotina_id INT NOT NULL,
+ tipo ENUM('Suspensao','Encerramento') NOT NULL,
+ motivo VARCHAR(100) NOT NULL,
+ observacoes VARCHAR(1000) NULL,
+ inicio DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ retomada_em DATETIME NULL,
+ INDEX idx_interrupcao_rotina (rotina_id,inicio,retomada_em),
+ FOREIGN KEY (rotina_id) REFERENCES rotinas(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE rotinas_itens (

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { gerarToken, hashToken, emailDoConvite, validarCadastro, consultarConvite, cadastrarComConvite } = require('../src/services/convites-profissionais');
 const token = 'a'.repeat(64);
-const dados = { nome:'Profissional Teste', email:'profissional@example.com', crefito:'crefito-7 123456-f', senha:'SenhaTeste123!', confirmacao:'SenhaTeste123!' };
+const dados = { nome:'Profissional Teste', email:'profissional@example.com', senha:'SenhaTeste123!', confirmacao:'SenhaTeste123!' };
 function simular({ indisponivel=false, indisponivelNoLock=false, duplicado=false, expirou=false, emailConvite=dados.email, emailNoLock=emailConvite }={}) {
   const eventos=[];
   const convite={id:7,email:emailConvite};
@@ -18,12 +18,12 @@ function simular({ indisponivel=false, indisponivelNoLock=false, duplicado=false
   return {eventos,banco:{async execute(sql,args){eventos.push({sql,args});return [indisponivel?[]:[convite]];},async getConnection(){return conexao;}}, hash:async()=>{eventos.push('hash');return 'hash-simulado';}};
 }
 test('tokens aleatórios e hash SHA-256; formato inválido é rejeitado',()=>{const a=gerarToken(),b=gerarToken();assert.match(a,/^[a-f0-9]{64}$/);assert.notEqual(a,b);assert.notEqual(hashToken(a),a);assert.equal(hashToken('abc'),null);});
-test('cadastro valida senha, confirmação, tamanho em bytes e CREFITO',()=>{assert.equal(validarCadastro(dados).crefito,'CREFITO-7 123456-F');assert.equal(validarCadastro({...dados,confirmacao:'outra'}),null);assert.equal(validarCadastro({...dados,senha:'é'.repeat(40),confirmacao:'é'.repeat(40)}),null);assert.equal(validarCadastro({...dados,crefito:'abc'}),null);});
+test('cadastro valida senha, confirmação, tamanho em bytes sem exigir CREFITO',()=>{assert.deepEqual(validarCadastro(dados),{nome:dados.nome,email:dados.email,senha:dados.senha});assert.equal(validarCadastro({...dados,confirmacao:'outra'}),null);assert.equal(validarCadastro({...dados,senha:'é'.repeat(40),confirmacao:'é'.repeat(40)}),null);assert.deepEqual(validarCadastro({...dados,crefito:'abc'}),validarCadastro(dados));});
 test('consulta de convite inválido não acessa o banco',async()=>{const s=simular();assert.equal(await consultarConvite(s.banco,'abc'),null);assert.equal(s.eventos.length,0);});
-test('convite válido cria conta e consome token na mesma transação',async()=>{const s=simular();assert.equal((await cadastrarComConvite(s.banco,token,dados,s.hash)).status,201);assert.ok(s.eventos.includes('commit'));assert.ok(s.eventos.some(e=>e.sql?.includes('FOR UPDATE')));assert.deepEqual(s.eventos.find(e=>e.sql?.includes('INSERT INTO fisioterapeutas')).args,[dados.nome,'CREFITO-7 123456-F',dados.email,'hash-simulado']);});
+test('convite válido cria conta e consome token na mesma transação',async()=>{const s=simular();assert.equal((await cadastrarComConvite(s.banco,token,dados,s.hash)).status,201);assert.ok(s.eventos.includes('commit'));assert.ok(s.eventos.some(e=>e.sql?.includes('FOR UPDATE')));assert.deepEqual(s.eventos.find(e=>e.sql?.includes('INSERT INTO fisioterapeutas')).args,[dados.nome,null,dados.email,'hash-simulado']);});
 test('convite indisponível ou e-mail diferente não calcula senha nem grava',async()=>{for(const [s,d] of [[simular({indisponivel:true}),dados],[simular(),{...dados,email:'outra@example.com'}]]){assert.equal((await cadastrarComConvite(s.banco,token,d,s.hash)).status,410);assert.ok(!s.eventos.includes('hash'));}});
 test('convite consumido por outra transação não cria segunda conta',async()=>{const s=simular({indisponivelNoLock:true});assert.equal((await cadastrarComConvite(s.banco,token,dados,s.hash)).status,410);assert.ok(s.eventos.includes('rollback'));assert.ok(!s.eventos.some(e=>e.sql?.includes('INSERT')));});
-test('e-mail ou CREFITO duplicado não consome convite',async()=>{const s=simular({duplicado:true});assert.equal((await cadastrarComConvite(s.banco,token,dados,s.hash)).status,409);assert.ok(s.eventos.includes('rollback'));assert.ok(!s.eventos.some(e=>e.sql?.includes('UPDATE convites_profissionais')));});
+test('e-mail duplicado não consome convite',async()=>{const s=simular({duplicado:true});assert.equal((await cadastrarComConvite(s.banco,token,dados,s.hash)).status,409);assert.ok(s.eventos.includes('rollback'));assert.ok(!s.eventos.some(e=>e.sql?.includes('UPDATE convites_profissionais')));});
 test('expiração antes do consumo reverte a conta criada',async()=>{const s=simular({expirou:true});assert.equal((await cadastrarComConvite(s.banco,token,dados,s.hash)).status,410);assert.ok(s.eventos.includes('rollback'));assert.ok(!s.eventos.includes('commit'));});
 
 test('geração aceita argumento ausente ou e-mail válido, mas rejeita e-mail inválido',()=>{

@@ -177,6 +177,26 @@ async function salvarRotina(req,res,next){
 rotasRotinas.post('/',salvarRotina);
 rotasRotinas.put('/:rotinaId',salvarRotina);
 
+rotasRotinas.patch('/:rotinaId/status', async(req,res,next)=>{
+ const id=idPositivo(req.params.rotinaId), {acao,motivo,observacoes='',revisao}=req.body||{};
+ const motivos=['Alta fisioterapêutica','Tratamento concluído','Interrupção do tratamento','Necessidade de reavaliação','Outro motivo'];
+ if(!id||!['suspender','retomar','encerrar'].includes(acao)||!Number.isSafeInteger(revisao)||typeof observacoes!=='string'||observacoes.trim().length>1000||(acao!=='retomar'&&(!motivos.includes(motivo)||(motivo==='Outro motivo'&&!observacoes.trim()))))return requisicaoInvalida(res,'Informe ação, revisão e motivo válidos.');
+ let conn;
+ try{
+  conn=await banco.getConnection();await conn.beginTransaction();
+  const [rows]=await conn.execute(`SELECT r.id,r.status,r.revisao,r.substituida_por,(r.data_fim<CURDATE()) AS vencida,p.status AS paciente_status FROM rotinas r JOIN pacientes p ON p.id=r.paciente_id WHERE r.id=? AND r.fisioterapeuta_id=? FOR UPDATE`,[id,req.usuario.id]);
+  const r=rows[0];
+  if(!r){await conn.rollback();return res.status(404).json({erro:'Rotina não encontrada.'});}
+  const permitida=acao==='suspender'?r.status==='Ativa':acao==='retomar'?r.status==='Suspensa':['Ativa','Suspensa'].includes(r.status);
+  if(!permitida||r.substituida_por||Number(r.revisao)!==revisao||(acao!=='encerrar'&&(r.vencida||r.paciente_status!=='Ativo'))){await conn.rollback();return res.status(409).json({erro:'A rotina mudou ou não permite esta ação. Atualize a página.'});}
+  const status={suspender:'Suspensa',retomar:'Ativa',encerrar:'Encerrada'}[acao];
+  if(acao==='retomar')await conn.execute("UPDATE rotinas_interrupcoes SET retomada_em=NOW() WHERE rotina_id=? AND tipo='Suspensao' AND retomada_em IS NULL",[id]);
+  else await conn.execute('INSERT INTO rotinas_interrupcoes(rotina_id,tipo,motivo,observacoes) VALUES(?,?,?,?)',[id,acao==='suspender'?'Suspensao':'Encerramento',motivo,observacoes.trim()||null]);
+  await conn.execute('UPDATE rotinas SET status=?,revisao=revisao+1 WHERE id=?',[status,id]);
+  await conn.commit();res.json({id,status,revisao:revisao+1});
+ }catch(e){if(conn)await conn.rollback();next(e);}finally{conn?.release();}
+});
+
 // Clientes antigos devem atualizar a interface para enviar a programação completa.
 rotasRotinas.patch('/:rotinaId',(_req,res)=>res.status(409).json({erro:'Atualize o aplicativo para editar a rotina completa.'}));
 module.exports={rotasRotinas};
