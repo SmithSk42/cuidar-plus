@@ -4,7 +4,7 @@ React + Vite, Node.js/Express e MySQL 8.0.16 ou superior. Portal profissional e 
 
 ## O que mudou
 
-- Novo cadastro profissional por convite com CREFITO obrigatório. O registro é normalizado com região e número (ex.: `CREFITO-7/123456-F`), vinculado à conta e único. É uma validação de formato, **não** comprova inscrição ativa perante o conselho. O login continua com e-mail e senha.
+- Novo cadastro profissional por convite com CREFITO obrigatório. O campo aplica máscara no formato `CREFITO-7/123456-F` (região/número e categoria de fisioterapeuta) durante a digitação, tanto no cadastro quanto na edição do perfil. O registro é normalizado, vinculado à conta e único. É uma validação de formato, **não** comprova inscrição ativa perante o conselho. O login continua com e-mail e senha.
 - O link de recuperação aparece no próprio formulário de login profissional. Novas senhas têm mínimo de 12 caracteres e máximo de 72 bytes; senhas legadas válidas continuam permitindo login. A recuperação mantém token de uso único, expiração e invalidação das sessões. O familiar que abre outro convite enquanto conectado pode aceitá-lo sem perder a sessão.
 - Edição do catálogo no modal de rotina: itens compartilhados podem ser personalizados sem alterar o catálogo de outros profissionais. Cada alteração cria uma nova versão; itens já prescritos não mudam automaticamente. Para adotar a versão nova na rotina, remova o item anterior e adicione o item revisado. O banco impede sobrescrever nome, descrição e categoria de versões existentes.
 - Parâmetros de exercício: séries opcionais, repetições opcionais quando há duração, duração em segundos opcional quando há repetições. Nenhum parâmetro vem pré-preenchido. O profissional escolhe repetições, duração ou ambos; o tempo pode ser explicado nas observações. A duração aparece em minutos e segundos quando aplicável. Os dados antigos em minutos continuam compatíveis.
@@ -82,6 +82,10 @@ Para build de produção use `npm run build`. `VITE_ORIGEM_PUBLICA` é opcional,
 - Familiar: convite individual gerado com o e-mail fornecido ao profissional; define senha e consulta apenas pacientes autorizados. Um familiar pode aceitar outro convite do mesmo perfil.
 - Contas individuais podem recuperar senha por e-mail cadastrado. O profissional pode iniciar recuperação assistida confirmando sua senha; para a equipe compartilhada, o acesso pode ser redefinido pelo profissional e o link privado pode ser disponibilizado em canal autorizado. O sistema não envia senhas em texto.
 - Mantém JWT Bearer e controles de acesso existentes. A avaliação local não é homologação de segurança para uso real.
+- O ícone de usuário abre **Meu perfil** nos três portais. Fisioterapeutas podem alterar nome, e-mail e CREFITO próprios; também podem editar os dados cadastrais e clínicos do paciente vinculado, as contas domiciliares individuais do paciente e o nome/e-mail de familiares com vínculo ativo. Essas alterações são registradas em `auditoria_acessos`.
+- Pacientes, familiares e contas domiciliares compartilhadas consultam o próprio perfil, sem edição pela interface ou pela API. Para corrigir esses dados, devem solicitar a alteração ao fisioterapeuta responsável.
+- Familiar já é um tipo de vínculo e usa uma conta individual criada por convite; não foi criada uma segunda conta ou perfil de familiar. Alterar nome/e-mail dessa conta atualiza a identidade usada em todos os vínculos ativos daquele familiar e invalida as sessões existentes, exigindo novo login. Alterar o status do paciente pode suspender seu acesso domiciliar.
+- Rotas de perfil: `GET/PATCH /api/perfil/fisioterapeuta`, `PATCH /api/perfil/pacientes/:id`, `PATCH /api/perfil/pacientes/:id/contas/:contaId`, `PATCH /api/perfil/familiares/:id` e `GET/PATCH /api/perfil/domiciliar`. As operações de escrita são autorizadas no backend pelo vínculo ativo e pelo fisioterapeuta responsável; a rota domiciliar responde `403` para alterações.
 
 ## 5. Testes e validação
 
