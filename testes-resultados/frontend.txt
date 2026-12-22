@@ -1,25 +1,36 @@
-✔ telefone nacional recebe DDI 55 (0.81844ms)
-✔ telefone com DDI não duplica (0.123923ms)
-✔ telefone ausente ou inválido não gera link (0.105115ms)
-✔ rotina de exercício válida (1.619263ms)
-✔ paciente obrigatório (0.192404ms)
-✔ data inválida e fim anterior (0.1964ms)
-✔ séries inválidas e duração fora do limite direcionam para exercício (0.173036ms)
-✔ medicamento incompleto direciona para aba e campo corretos (0.612345ms)
-✔ horário em branco ou repetido é rejeitado (0.300905ms)
-✔ medicamentos requerem confirmação mesmo com exercícios válidos (0.174027ms)
-✔ medicamento sem exercícios também pode compor a rotina (0.185504ms)
-✔ payload mantém horários, dias, revisão e ordem dos exercícios (0.291231ms)
-✔ edição preserva dados e horários da prescrição anterior (0.49443ms)
-✔ exercício por tempo sem séries ou repetições é válido; vazio não é (0.168879ms)
-✔ edição recupera segundos de dados anteriores e preserva parâmetros opcionais (0.131214ms)
-✔ exibição não mostra null e converte segundos em minutos e segundos (0.131094ms)
-✔ novo exercício exige parâmetros escolhidos pelo profissional, sem valores pré-preenchidos (0.119848ms)
-ℹ tests 17
+✔ telefone nacional recebe DDI 55 (1.280585ms)
+✔ telefone com DDI não duplica (0.243498ms)
+✔ telefone ausente ou inválido não gera link (0.168475ms)
+✔ máscara adiciona prefixo, separadores e categoria de fisioterapeuta (1.174104ms)
+✔ máscara normaliza a apresentação de registros colados (0.148274ms)
+✔ máscara mantém entradas incompatíveis visíveis e o formulário as rejeita (0.404712ms)
+✔ cursor permanece após o último caractere digitado antes do sufixo (1.008123ms)
+✔ cadastro nunca envia relacionamentos, situação, revisão ou identificador no corpo (1.391502ms)
+✔ distingue limpeza de campo opcional de dados intactos (0.330259ms)
+✔ telefone com DDD inválido ou letras não gera link (0.334526ms)
+✔ rotina de exercício válida (2.43578ms)
+✔ paciente obrigatório (0.26478ms)
+✔ data inválida e fim anterior (0.270559ms)
+✔ séries inválidas e duração fora do limite direcionam para exercício (0.199761ms)
+✔ medicamento incompleto direciona para aba e campo corretos (0.72806ms)
+✔ horário em branco ou repetido é rejeitado (0.529941ms)
+✔ medicamentos requerem confirmação mesmo com exercícios válidos (0.362678ms)
+✔ medicamento sem exercícios também pode compor a rotina (0.281365ms)
+✔ payload mantém horários, dias, revisão e ordem dos exercícios (0.513025ms)
+✔ edição preserva dados e horários da prescrição anterior (0.670052ms)
+✔ exercício por tempo sem séries ou repetições é válido; vazio não é (0.31802ms)
+✔ edição recupera segundos de dados anteriores e preserva parâmetros opcionais (0.190387ms)
+✔ exibição não mostra null e converte segundos em minutos e segundos (0.206262ms)
+✔ novo exercício exige parâmetros escolhidos pelo profissional, sem valores pré-preenchidos (0.15885ms)
+✔ editar exercício selecionado no rascunho preserva todos os parâmetros e a ordem (0.399082ms)
+✔ edição repetida e personalização usam a mesma origem, sem confundir exercícios distintos (0.179311ms)
+✔ itens já prescritos não são trocados automaticamente pela edição do catálogo (0.141734ms)
+✔ validação do frontend rejeita versões da mesma origem sem alterar o payload (0.135665ms)
+ℹ tests 28
 ℹ suites 0
-ℹ pass 17
+ℹ pass 28
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 130.768183
+ℹ duration_ms 196.827748

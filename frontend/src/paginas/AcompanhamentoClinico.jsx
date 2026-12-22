@@ -107,45 +107,48 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
   const [rotinaEdicao,setRotinaEdicao]=useState(null);
   const [isNovaRotinaModalOpen, setIsNovaRotinaModalOpen] = useState(false);
 
-  const carregarPacientes = useCallback(async () => {
-    const resposta = await apiRequest('/api/pacientes', { token });
-    const encontrados = resposta.pacientes || [];
-    setPacientes(encontrados);
-    setPacientesProntos(true);
-    setPacienteId(anterior => encontrados.some(p => Number(p.id) === Number(anterior))
-      ? anterior : (encontrados[0]?.id ?? null));
-  }, [token]);
-
   useEffect(() => {
     let ativo = true;
-    carregarPacientes().catch(e => { if (ativo) { setErro(e.message); setCarregando(false); } });
+    apiRequest('/api/pacientes', { token }).then(resposta => {
+      if (!ativo) return;
+      const encontrados = resposta.pacientes || [];
+      setPacientes(encontrados);
+      setPacientesProntos(true);
+      if (!encontrados.length) setCarregando(false);
+      setPacienteId(anterior => encontrados.some(p => Number(p.id) === Number(anterior))
+        ? anterior : (encontrados[0]?.id ?? null));
+    }).catch(e => { if (ativo) { setErro(e.message); setCarregando(false); } });
     return () => { ativo = false; };
-  }, [carregarPacientes]);
-
-  const recarregar = useCallback(async (id, autorizado = () => true, rotinaPreferida = null) => {
-    const resposta = await apiRequest(`/api/acompanhamento-clinico/${id}`, { token });
-    if (autorizado()) {
-      setDados(resposta);
-      setRotinaId(anterior => resposta.rotinas.some(r => Number(r.id) === Number(rotinaPreferida || anterior))
-        ? Number(rotinaPreferida || anterior) : (resposta.rotinas.find(r => r.status === 'Ativa')?.id || resposta.rotinas[0]?.id || null));
-    }
   }, [token]);
+
+  const aplicarDados = useCallback((resposta, rotinaPreferida = null) => {
+    setDados(resposta);
+    setRotinaId(anterior => resposta.rotinas.some(r => Number(r.id) === Number(rotinaPreferida || anterior))
+      ? Number(rotinaPreferida || anterior) : (resposta.rotinas.find(r => r.status === 'Ativa')?.id || resposta.rotinas[0]?.id || null));
+  }, []);
+
+  const consultar = useCallback(id => apiRequest(`/api/acompanhamento-clinico/${id}`, { token }), [token]);
+  async function recarregar(id, autorizado = () => true, rotinaPreferida = null) {
+    const resposta = await consultar(id);
+    if (autorizado()) aplicarDados(resposta, rotinaPreferida);
+  }
 
   useEffect(() => {
     if (!pacientesProntos) return;
-    if (!pacienteId) { setDados(null); setCarregando(false); return; }
+    if (!pacienteId) return;
     let ativo = true;
-    setCarregando(true); setDados(null); setErro(''); setAviso('');
-    recarregar(pacienteId, () => ativo)
+    consultar(pacienteId).then(resposta => { if (ativo) aplicarDados(resposta); })
       .catch(e => { if (ativo) setErro(e.message); })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
-  }, [pacienteId, pacientesProntos, recarregar]);
+  }, [pacienteId, pacientesProntos, consultar, aplicarDados]);
 
   useAtualizacaoVisivel(async(ativo)=>{if(pacienteId&&!isNovaRotinaModalOpen&&!edicaoOcorrencia&&!processandoOcorrencia&&!ciclo&&!salvandoCiclo)await recarregar(pacienteId,ativo);},Boolean(pacienteId)&&pacientesProntos,45000,[pacienteId,token,isNovaRotinaModalOpen,edicaoOcorrencia?.id,processandoOcorrencia,ciclo?.id,salvandoCiclo]);
 
   function selecionarPaciente(valor) {
     const id = Number(valor) || null;
+    if (id === pacienteId) return;
+    setCarregando(Boolean(id)); setDados(null); setErro(''); setAviso('');
     setPacienteId(id);
     setMostrarContato(false);
     setEdicaoOcorrencia(null);
@@ -241,10 +244,10 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
 
         <section className="acli-grade-principal">
           <div className="acli-coluna-principal">
-            <AcessoDomiciliar key={pacienteId} pacienteId={pacienteId} token={token}/>
+            <AcessoDomiciliar situacao={paciente.status} key={pacienteId + paciente.status} pacienteId={pacienteId} token={token}/>
             <GestaoIdentificacoes key={`ident-${pacienteId}`} pacienteId={pacienteId} token={token} aoSalvar={()=>recarregar(pacienteId)}/>
             <section className="acli-bloco">
-              <div className="acli-bloco-cabecalho"><div><h2><Icone nome="assignment"/> Rotina prescrita</h2><p>Exercícios e medicamentos informados para acompanhamento domiciliar.</p></div><div className="flex flex-wrap gap-2"><button type="button" className="acli-botao-secundario" onClick={()=>{setRotinaEdicao(null);setIsNovaRotinaModalOpen(true);}}><Icone nome="add_circle"/> Nova Rotina</button>{rotina?.status==='Ativa' && <button type="button" className="acli-botao-secundario" onClick={()=>{setRotinaEdicao(rotina);setIsNovaRotinaModalOpen(true);}}><Icone nome="edit"/> Editar Rotina</button>}{rotina?.status==='Ativa'&&<button className="acli-botao-secundario" onClick={()=>abrirCiclo(rotina,'suspender')}>Suspender</button>}{rotina?.status==='Suspensa'&&<button className="acli-botao-secundario" onClick={()=>abrirCiclo(rotina,'retomar')}>Retomar</button>}{['Ativa','Suspensa'].includes(rotina?.status)&&<button className="acli-botao-secundario accli-encerrar" onClick={()=>abrirCiclo(rotina,'encerrar')}>Encerrar rotina</button>}</div></div>
+              <div className="acli-bloco-cabecalho"><div><h2><Icone nome="assignment"/> Rotina prescrita</h2><p>Exercícios e medicamentos informados para acompanhamento domiciliar.</p></div><div className="flex flex-wrap gap-2"><button type="button" className="acli-botao-secundario" disabled={paciente.status!=='Ativo'} onClick={()=>{setRotinaEdicao(null);setIsNovaRotinaModalOpen(true);}}><Icone nome="add_circle"/> Nova Rotina</button>{paciente.status==='Ativo' && rotina?.status==='Ativa' && <button type="button" className="acli-botao-secundario" onClick={()=>{setRotinaEdicao(rotina);setIsNovaRotinaModalOpen(true);}}><Icone nome="edit"/> Editar Rotina</button>}{paciente.status==='Ativo' && rotina?.status==='Ativa'&&<button className="acli-botao-secundario" onClick={()=>abrirCiclo(rotina,'suspender')}>Suspender</button>}{paciente.status==='Ativo' && rotina?.status==='Suspensa'&&<button className="acli-botao-secundario" onClick={()=>abrirCiclo(rotina,'retomar')}>Retomar</button>}{['Ativa','Suspensa'].includes(rotina?.status)&&<button className="acli-botao-secundario accli-encerrar" onClick={()=>abrirCiclo(rotina,'encerrar')}>Encerrar rotina</button>}</div></div>
               {dados.rotinas.length ? <>
                 <label className="acli-seletor-rotina">Rotina a visualizar
                   <select value={rotinaId ?? ''} onChange={e => {setRotinaId(Number(e.target.value));}}>

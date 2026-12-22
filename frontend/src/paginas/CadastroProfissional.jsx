@@ -2,7 +2,7 @@ import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { apiRequest } from '../servicos/api.js';
-import { mascararCrefito } from '../utilitarios/crefito.js';
+import { mascararCrefito, padraoCrefito } from '../utilitarios/crefito.js';
 import './login-fisioterapeuta.css';
 import './cadastro-profissional.css';
 
@@ -11,8 +11,13 @@ function Icone({ nome }) { return <span className="material-symbols-outlined" ar
 export default function CadastroProfissional() {
   const localizacao = useLocation();
   const token = localizacao.hash.slice(1);
-  const [estado, definirEstado] = useState('verificando');
-  const [erro, definirErro] = useState('');
+  return <CadastroPorConvite key={token} token={token}/>;
+}
+
+function CadastroPorConvite({ token }) {
+  const valido = /^[a-f0-9]{64}$/.test(token);
+  const [estado, definirEstado] = useState(valido ? 'verificando' : 'invalido');
+  const [erro, definirErro] = useState(valido ? '' : 'Abra o link de convite enviado pela equipe do Cuidar+.');
   const [dados, definirDados] = useState({ nome: '', crefito: '', email: '', senha: '', confirmacao: '' });
   const [emailVinculado, definirEmailVinculado] = useState(false);
   const [enviando, definirEnviando] = useState(false);
@@ -21,18 +26,12 @@ export default function CadastroProfissional() {
   useEffect(() => {
     let ativo = true;
     const controlador = new AbortController();
-    definirEstado('verificando'); definirErro('');
-    definirEmailVinculado(false);
-    definirDados({ nome: '', crefito: '', email: '', senha: '', confirmacao: '' });
-    if (!/^[a-f0-9]{64}$/.test(token)) {
-      definirEstado('invalido'); definirErro('Abra o link de convite enviado pela equipe do Cuidar+.');
-      return;
-    }
+    if (!valido) return;
     apiRequest('/api/convites-profissionais/validar', { method: 'POST', body: { token }, signal: controlador.signal })
       .then(resposta => { if (ativo) { definirEmailVinculado(resposta.email_vinculado ?? Boolean(resposta.email)); definirDados(d => ({ ...d, email: resposta.email ?? '' })); definirEstado('pronto'); } })
       .catch(e => { if (ativo) { definirEstado('invalido'); definirErro(e.message); } });
     return () => { ativo = false; controlador.abort(); };
-  }, [token]);
+  }, [token, valido]);
 
   function alterar(campo, valor) { definirDados(d => ({ ...d, [campo]: valor })); }
   function alterarCrefito(evento) {
@@ -91,8 +90,8 @@ export default function CadastroProfissional() {
           <label htmlFor="cad-nome">Nome completo</label>
           <div className="cp-login-campo"><Icone nome="person"/><input id="cad-nome" autoComplete="name" maxLength={100} value={dados.nome} onChange={e=>alterar('nome',e.target.value)} required placeholder="Seu nome completo" /></div>
           <label htmlFor="cad-crefito">Registro profissional (CREFITO)</label>
-          <div className="cp-login-campo"><Icone nome="badge"/><input id="cad-crefito" autoComplete="off" maxLength={22} pattern="CREFITO-[1-9][0-9]?/[1-9][0-9]{0,8}-F" title="Use o formato CREFITO-região/número-F, por exemplo CREFITO-7/123456-F." value={dados.crefito} onChange={alterarCrefito} required placeholder="CREFITO-7/123456-F" aria-describedby="cad-crefito-ajuda" /></div>
-          <small id="cad-crefito-ajuda" className="cp-cadastro-crefito-ajuda">Digite região/número (ex.: 7/123456); o prefixo e o sufixo F são aplicados automaticamente.</small>
+          <div className="cp-login-campo"><Icone nome="badge"/><input id="cad-crefito" autoComplete="off" pattern={padraoCrefito} title="Use o formato CREFITO-região/número-F, por exemplo CREFITO-7/123456-F." value={dados.crefito} onChange={alterarCrefito} required placeholder="CREFITO-7/123456-F" aria-describedby="cad-crefito-ajuda" /></div>
+          <small id="cad-crefito-ajuda" className="cp-cadastro-crefito-ajuda">Digite região/número, como 7/123456. Confira o registro completo antes de salvar.</small>
           <label htmlFor="cad-email">{emailVinculado ? 'E-mail do convite' : 'E-mail profissional'}</label>
           <div className="cp-login-campo"><Icone nome="mail"/><input id="cad-email" type="email" autoComplete="username" maxLength={150} value={dados.email} readOnly={emailVinculado} onChange={e=>{ if (!emailVinculado) alterar('email',e.target.value); }} placeholder="Seu e-mail profissional" required /></div>
           <label htmlFor="cad-senha">Senha de acesso</label>

@@ -26,9 +26,9 @@ test('correção vincula alerta legado sem criar outro alerta',async()=>{
  const chamadas=[];const db={execute:async(sql,args)=>{chamadas.push({sql,args});return sql.includes('INSERT INTO ocorrencias')?[{insertId:42}]:[[{id:19,ocorrencia_id:null}]];}};
  await registrarAlertaDor(db,{checkinId:11,pacienteId:4,dor:10,dorAnterior:7});assert.equal(chamadas.length,3);assert.match(chamadas[2].sql,/UPDATE alertas/);assert.deepEqual(chamadas[2].args.slice(-2),[42,19]);
 });
-function simularRotina({inicio='2026-11-29',registros=0,proprietario=true,substituida=false,versao=1,origem=7,revisao=1,revisaoEnviada=1,medicamentos=[],prescricoes=[],falhar=false,omitirMedicamentos=false}={}){
+function simularRotina({duplicado=false,inicio='2026-11-29',registros=0,proprietario=true,substituida=false,versao=1,origem=7,revisao=1,revisaoEnviada=1,medicamentos=[],prescricoes=[],falhar=false,omitirMedicamentos=false}={}){
  const rotas=new Map(),eventos=[];
- const conn={beginTransaction:async()=>eventos.push('begin'),commit:async()=>eventos.push('commit'),rollback:async()=>eventos.push('rollback'),release:()=>eventos.push('release'),query:async(sql,args)=>{eventos.push({sql,args});if(sql.includes('CURDATE()'))return [[{hoje:'2026-11-29'}]];return [[{id:3}]];},execute:async(sql,args)=>{
+ const conn={beginTransaction:async()=>eventos.push('begin'),commit:async()=>eventos.push('commit'),rollback:async()=>eventos.push('rollback'),release:()=>eventos.push('release'),query:async(sql,args)=>{eventos.push({sql,args});if(sql.includes('CURDATE()'))return [[{hoje:'2026-11-29'}]];if(duplicado && sql.includes('exercicio_origem_id'))return [[{id:3,exercicio_origem_id:1},{id:4,exercicio_origem_id:1}]];return [[{id:3}]];},execute:async(sql,args)=>{
    eventos.push({sql,args});if(sql.includes('FROM pacientes WHERE'))return [proprietario?[{id:2}]:[]];
    if(sql.includes('FROM rotinas WHERE'))return [[{id:7,status:'Ativa',inicio,fim:null,versao,rotina_origem_id:origem,revisao,substituida_por:substituida?8:null}]];
    if(sql.includes('FROM checkins WHERE'))return [[{total:registros,ultimo:registros?'2026-11-26':null}]];
@@ -40,7 +40,7 @@ function simularRotina({inicio='2026-11-29',registros=0,proprietario=true,substi
    return [{affectedRows:1}];}};
  const router={use(){},get(){},post:(url,fn)=>rotas.set(url,fn),patch(){},put:(url,fn)=>rotas.set(url,fn)};
  const anterior=Module._load;Module._load=function(nome,pai,main){if(nome==='express')return {Router:()=>router};if(nome==='../banco/conexao')return {getConnection:async()=>conn};if(nome==='../intermediarios/autenticacao')return {exigirAutenticacao(){}};return anterior.call(this,nome,pai,main);};const arq=require.resolve('../src/rotas/rotinas');delete require.cache[arq];try{require(arq);}finally{Module._load=anterior;}
- async function chamar(nova=false){let status=200,dados;await rotas.get(nova?'/':'/:rotinaId')({params:nova?{}:{rotinaId:'7'},usuario:{id:1},body:{paciente_id:2,titulo:'Rotina alterada',data_inicio:'2026-11-29',revisao:revisaoEnviada,itens:[{exercicio_id:3,series:3,repeticoes:15,dias_semana:['Seg'],duracao_minutos:10}],...(omitirMedicamentos?{}:{medicamentos}),confirmou_prescricao:true}}, {status(v){status=v;return this;},json(v){dados=v;}},e=>{throw e;});return {status,dados};}
+ async function chamar(nova=false){let status=200,dados;await rotas.get(nova?'/':'/:rotinaId')({params:nova?{}:{rotinaId:'7'},usuario:{id:1},body:{paciente_id:2,titulo:'Rotina alterada',data_inicio:'2026-11-29',revisao:revisaoEnviada,itens:[{exercicio_id:3,series:3,repeticoes:15,dias_semana:['Seg'],duracao_minutos:10},...(duplicado?[{exercicio_id:4,repeticoes:8,dias_semana:['Seg']}]:[])],...(omitirMedicamentos?{}:{medicamentos}),confirmou_prescricao:true}}, {status(v){status=v;return this;},json(v){dados=v;}},e=>{throw e;});return {status,dados};}
  return {eventos,chamar};
 }
 test('edição antes de dias transcorridos e sem check-ins mantém ID e versão',async()=>{
@@ -65,3 +65,14 @@ test('edição sem medicamentos no payload copia vínculos anteriores na nova ve
 test('mudança explícita de prescrição cria novo registro sem modificar o antigo',async()=>{const sim=simularRotina({registros:1,medicamentos:[{...med,dose_informada:'2 unidades'}],prescricoes:[prescricao]});await sim.chamar();assert.ok(sim.eventos.some(e=>e.sql?.includes('INSERT INTO medicamentos_pacientes')));assert.ok(!sim.eventos.some(e=>e.sql?.includes('UPDATE medicamentos_pacientes')));});
 
 test('rotina iniciada em dia anterior sem check-in preserva programação pregressa',async()=>{const sim=simularRotina({inicio:'2026-11-20'});const r=await sim.chamar();assert.equal(r.dados.nova_versao,true);assert.ok(sim.eventos.some(e=>e.sql?.includes('COALESCE(?,data_inicio)')));assert.ok(!sim.eventos.some(e=>e.sql?.includes('DELETE FROM rotinas_itens')));});
+
+test('POST e PUT rejeitam duas versões da mesma origem e desfazem a transação',async()=>{
+  for(const nova of [true,false]){
+    const sim=simularRotina({duplicado:true});
+    const r=await sim.chamar(nova);
+    assert.equal(r.status,400);
+    assert.match(r.dados.erro,/versão do mesmo exercício/);
+    assert.ok(sim.eventos.includes('rollback'));
+    assert.ok(!sim.eventos.some(e=>e.sql?.includes('INSERT INTO rotinas')));
+  }
+});

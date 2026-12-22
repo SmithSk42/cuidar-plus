@@ -53,18 +53,22 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
   const [periodo,setPeriodo] = useState('hoje');
   const [dados,setDados] = useState(vazio);
   const [erro,setErro] = useState('');
-  const [carregando,setCarregando] = useState(!visualizacao);
+  const [carregando,setCarregando] = useState(!visualizacao && Boolean(sessao?.token));
   const [busca,setBusca] = useState('');
   const [pagina,setPagina] = useState(1);
   const [alertaContato,setAlertaContato] = useState(null);
   const [menuAberto,setMenuAberto] = useState(false);
   useEffect(()=>{
-    if(visualizacao || !sessao?.token) {setDados(vazio);setCarregando(false);return;}
-    let valido=true;setCarregando(true);setErro('');
+    if(visualizacao || !sessao?.token) return;
+    let valido=true;
     obterDashboard(sessao.token,periodo).then(res=>{if(valido){setDados({...vazio,...res});setUltimaAtualizacao(new Date());}}).catch(e=>{if(valido)setErro(e.message);}).finally(()=>{if(valido)setCarregando(false);});
     return ()=>{valido=false;};
   },[periodo,sessao?.token,visualizacao,atualizacao]);
-  useAtualizacaoVisivel(async ativo=>{try{const d=await obterDashboard(sessao.token,periodo);if(ativo()){setDados({...vazio,...d});setErro('');setUltimaAtualizacao(new Date());}}catch(e){if(ativo())setErro('Atualização indisponível. Os dados anteriores podem estar desatualizados.');}},!visualizacao&&Boolean(sessao?.token),30000,[sessao?.token,periodo,atualizacao]);
+  useAtualizacaoVisivel(async ativo=>{try{const d=await obterDashboard(sessao.token,periodo);if(ativo()){setDados({...vazio,...d});setErro('');setUltimaAtualizacao(new Date());}}catch{if(ativo())setErro('Atualização indisponível. Os dados anteriores podem estar desatualizados.');}},!visualizacao&&Boolean(sessao?.token),30000,[sessao?.token,periodo,atualizacao]);
+  function atualizarPainel(id = periodo) {
+    if (visualizacao || !sessao?.token) return;
+    setErro(''); setCarregando(true); setPeriodo(id); setAtualizacao(n=>n+1);
+  }
   const pacientes = useMemo(()=>dados.pacientes.filter(p=>normalizar(`${p.nome} ${p.patologia_principal??''} ${p.paciente_id} prontuário #${p.paciente_id}`).includes(normalizar(busca.trim()))),[dados.pacientes,busca]);
   const itensPagina=4;
   const paginas=Math.max(1,Math.ceil(pacientes.length/itensPagina));
@@ -96,8 +100,8 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
       <main className="cd-principal">
         <section className="cd-apresentacao">
           <div><div className="cd-contexto"><span className="cd-ponto"/> ACOMPANHAMENTO FISIOTERAPÊUTICO</div><h1>Visão Geral da Clínica</h1><p>Acompanhamento de pacientes ativos, adesão domiciliar e prioridades clínicas.</p></div>
-          <div className="cd-filtros"><div className="cd-periodos" role="group" aria-label="Período">{periodos.map(([id,nome])=><button type="button" key={id} className={periodo===id?'selecionado':''} aria-pressed={periodo===id} onClick={()=>setPeriodo(id)}>{nome}</button>)}</div>
-          {!visualizacao&&<div className="cd-atualizacao"><span>{ultimaAtualizacao?`Atualizado às ${ultimaAtualizacao.toLocaleTimeString('pt-BR')}`:'Aguardando atualização'}</span><button type="button" onClick={()=>setAtualizacao(n=>n+1)} disabled={carregando}><Icone nome="sync"/> Atualizar dados</button></div>}</div>
+          <div className="cd-filtros"><div className="cd-periodos" role="group" aria-label="Período">{periodos.map(([id,nome])=><button type="button" key={id} className={periodo===id?'selecionado':''} aria-pressed={periodo===id} onClick={()=>visualizacao ? setPeriodo(id) : atualizarPainel(id)}>{nome}</button>)}</div>
+          {!visualizacao&&<div className="cd-atualizacao"><span>{ultimaAtualizacao?`Atualizado às ${ultimaAtualizacao.toLocaleTimeString('pt-BR')}`:'Aguardando atualização'}</span><button type="button" onClick={()=>atualizarPainel()} disabled={carregando}><Icone nome="sync"/> Atualizar dados</button></div>}</div>
         </section>
         {visualizacao&&<div className="cd-aviso">Pré-visualização do layout — sem dados simulados. Os indicadores serão carregados do MySQL após a autenticação e inicialização do backend.</div>}
         {erro&&<div className="cd-erro" role="alert">Não foi possível carregar os dados: {erro}</div>}
@@ -129,6 +133,6 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
       </main>
     </div>
     {alertaContato&&<ContatosAlertaModal alerta={alertaContato} token={sessao?.token} aoFechar={()=>setAlertaContato(null)}/>}
-    <NovaRotinaModal aberto={isNovaRotinaModalOpen} token={sessao?.token} aoFechar={()=>setIsNovaRotinaModalOpen(false)} onSalvo={()=>setAtualizacao(x=>x+1)}/>
+    <NovaRotinaModal aberto={isNovaRotinaModalOpen} token={sessao?.token} aoFechar={()=>setIsNovaRotinaModalOpen(false)} onSalvo={()=>atualizarPainel()}/>
   </div>;
 }

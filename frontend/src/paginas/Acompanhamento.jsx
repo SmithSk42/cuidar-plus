@@ -1,3 +1,4 @@
+import {telefoneContato} from '../servicos/telefoneContato.mjs';
 import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import {useCallback,useEffect,useState} from 'react';
 import {apiRequest} from '../servicos/api.js';
@@ -6,8 +7,6 @@ import ConfirmacaoSaida from '../componentes/ConfirmacaoSaida.jsx';
 import AcessoDomiciliar from '../componentes/AcessoDomiciliar.jsx';
 import './acompanhamento.css';
 import NovaRotinaModal from '../componentes/NovaRotinaModal.jsx';
-const agora=new Date();
-const hoje=new Date(agora.getTime()-agora.getTimezoneOffset()*60000).toISOString().slice(0,10);
 const novo={nome:'',data_nascimento:'',patologia_principal:'',email:'',telefone:'',nome_familiar:'',telefone_familiar:''};
 function Icone({nome}){return <span className="material-symbols-outlined" aria-hidden="true">{nome}</span>;}
 export default function Acompanhamento({sessao,aoSair}){
@@ -18,14 +17,21 @@ export default function Acompanhamento({sessao,aoSair}){
   const [erro,setErro]=useState(''),[mensagem,setMensagem]=useState(''),[carregando,setCarregando]=useState(false);
   const [aba,setAba]=useState(()=>new URLSearchParams(window.location.search).get('acao')?.includes('Rotina')?'rotina':'paciente');
   const enviar=async (caminho,opcoes={})=>apiRequest(caminho,{...opcoes,token});
-  const atualizar=useCallback(async()=>{
-    const p=await apiRequest('/api/pacientes',{token});
+  const receberLista=useCallback(p=>{
     setPacientes(p.pacientes||[]);
     setEscolhido(anterior=>{const indicado=Number(new URLSearchParams(window.location.search).get('paciente_id'));return anterior&&p.pacientes.some(x=>x.id===anterior)?anterior:(p.pacientes.find(x=>x.id===indicado)?.id||p.pacientes[0]?.id||null);});
-  },[token]);
-  useEffect(()=>{atualizar().catch(e=>setErro(e.message));},[atualizar]);
+  },[]);
   useEffect(()=>{
-    if(!escolhido){setHistorico([]);setRotinas([]);return;}
+    let ativo=true;
+    apiRequest('/api/pacientes',{token}).then(p=>{if(ativo)receberLista(p);}).catch(e=>{if(ativo)setErro(e.message);});
+    return ()=>{ativo=false;};
+  },[token,receberLista]);
+  function escolher(id) {
+    if(id===escolhido) return;
+    setHistorico([]); setRotinas([]); setEscolhido(id);
+  }
+  useEffect(()=>{
+    if(!escolhido)return;
     let ativo=true;
     Promise.all([apiRequest(`/api/pacientes/${escolhido}/acompanhamento`,{token}),apiRequest(`/api/rotinas?paciente_id=${escolhido}`,{token})])
       .then(([a,b])=>{if(ativo){setHistorico(a.checkins||[]);setRotinas(b.rotinas||[]);}})
@@ -33,8 +39,11 @@ export default function Acompanhamento({sessao,aoSair}){
   },[escolhido,token]);
   async function executar(acao){setErro('');setMensagem('');setCarregando(true);try{await acao();}catch(e){setErro(e.message);}finally{setCarregando(false);}}
   async function cadastrarPaciente(e){e.preventDefault();await executar(async()=>{
+    for (const k of ['telefone','telefone_familiar']) {
+      if (novoPaciente[k].trim() && !telefoneContato(novoPaciente[k])) throw new Error('Confira o telefone ' + (k === 'telefone' ? 'do paciente' : 'de emergência') + ', incluindo o DDD.');
+    }
     const r=await enviar('/api/pacientes',{method:'POST',body:Object.fromEntries(Object.entries(novoPaciente).map(([k,v])=>[k,v||null]))});
-    setNovoPaciente({...novo});await atualizar();setEscolhido(r.id);setMensagem('Paciente cadastrado! Agora crie uma rotina.');setAba('rotina');
+    setNovoPaciente({...novo});receberLista(await enviar('/api/pacientes'));escolher(r.id);setMensagem('Paciente cadastrado! Agora crie uma rotina.');setAba('rotina');
   });}
   const paciente=pacientes.find(p=>p.id===escolhido);
   const atualizarCampo=(set,valor,chave)=>set(a=>({...a,[chave]:valor}));
@@ -44,7 +53,7 @@ export default function Acompanhamento({sessao,aoSair}){
     <div className="ac-miolo">
     {erro&&<div role="alert" className="ac-erro">{erro}</div>}{mensagem&&<div role="status" className="ac-sucesso">{mensagem}</div>}
     <div className="ac-layout"><section className="ac-cartao ac-pacientes"><h2>Seus pacientes <span>{pacientes.length}</span></h2>
-      <label>Selecionar paciente<select value={escolhido||''} onChange={e=>{setEscolhido(Number(e.target.value)||null);}}><option value="">Selecione...</option>{pacientes.map(p=><option value={p.id} key={p.id}>{p.nome} — {p.status}</option>)}</select></label>
+      <label>Selecionar paciente<select value={escolhido||''} onChange={e=>{escolher(Number(e.target.value)||null);}}><option value="">Selecione...</option>{pacientes.map(p=><option value={p.id} key={p.id}>{p.nome} — {p.status}</option>)}</select></label>
       {paciente?<><p><b>{paciente.nome}</b></p><p>{paciente.patologia_principal}</p><p className="ac-miudo">Status: {paciente.status}</p><Link to={`/acompanhamento-clinico?paciente_id=${paciente.id}`} className="ac-botao-sec" style={{display:'inline-flex',margin:'8px 0 4px'}}>Ver acompanhamento completo</Link></>:<p className="ac-miudo">Nenhum paciente ainda. Cadastre o primeiro.</p>}
       <h3>Rotinas</h3>{rotinas.length?rotinas.map(r=><div className="ac-linha ac-rotina-resumo" key={r.id}>
         <b>{r.titulo}</b>
@@ -66,9 +75,12 @@ export default function Acompanhamento({sessao,aoSair}){
       </div>
       {aba==='paciente'&&<form onSubmit={cadastrarPaciente} className="ac-form ac-painel"><header className="ac-painel-topo"><span className="ac-painel-icone"><Icone nome="person_add"/></span><div><h2>Cadastrar paciente</h2><p>Preencha os dados para iniciar o acompanhamento domiciliar.</p></div></header><div className="ac-campos">
         {[['nome','Nome completo','text'],['data_nascimento','Nascimento','date'],['patologia_principal','Patologia principal','text'],['email','E-mail (opcional)','email'],['telefone','Telefone (opcional)','tel'],['nome_familiar','Nome familiar (opcional)','text'],['telefone_familiar','Telefone familiar (opcional)','tel']].map(([chave,label,tipo])=><label key={chave}>{label}<input type={tipo} value={novoPaciente[chave]} required={['nome','data_nascimento','patologia_principal'].includes(chave)} onChange={e=>atualizarCampo(setNovoPaciente,e.target.value,chave)}/></label>)}
-      </div><footer className="ac-painel-rodape"><button type="submit" disabled={carregando} className="ac-botao">Salvar paciente</button></footer></form>}
-      {aba==='rotina'&&(escolhido?<NovaRotinaModal key={escolhido} aberto embutido token={token} pacienteInicial={escolhido} onSalvo={rotinaSalva}/>:<p>Selecione um paciente.</p>)}
-      {aba==='convite'&&(escolhido?<AcessoDomiciliar key={escolhido} pacienteId={escolhido} token={token}/>:<p>Selecione um paciente.</p>)}
+      </div>
+      {Boolean(novoPaciente.nome_familiar.trim()) !== Boolean(novoPaciente.telefone_familiar.trim()) &&
+        <p className="ac-miudo">Contato de emergência incompleto. Confira o nome e o telefone com DDD.</p>}
+      <footer className="ac-painel-rodape"><button type="submit" disabled={carregando} className="ac-botao">Salvar paciente</button></footer></form>}
+      {aba==='rotina'&&(paciente?.status==='Ativo'?<NovaRotinaModal key={escolhido} aberto embutido token={token} pacienteInicial={escolhido} onSalvo={rotinaSalva}/>:<p>Selecione um paciente ativo.</p>)}
+      {aba==='convite'&&(escolhido?<AcessoDomiciliar situacao={paciente?.status} key={escolhido} pacienteId={escolhido} token={token}/>:<p>Selecione um paciente.</p>)}
     </section></div></div>
   </main>;
 }

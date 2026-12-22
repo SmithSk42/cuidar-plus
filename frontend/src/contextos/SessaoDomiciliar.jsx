@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ContextoSessaoDomiciliar, CHAVE_TOKEN_DOMICILIAR } from './contexto-domiciliar.js';
 import { apiRequest } from '../servicos/api.js';
 
@@ -61,14 +61,14 @@ export function ProvedorSessaoDomiciliar({ children }) {
     definirSessao({ token: dados.token, usuario: dados.usuario, vinculos: dados.vinculos || [] });
   }
 
-  function encerrarSessao() {
+  const encerrarSessao = useCallback(() => {
     try {
       localStorage.removeItem(CHAVE_TOKEN_DOMICILIAR);
       sessionStorage.removeItem('cuidar-sessao-domiciliar');
     } catch { /* armazenamento bloqueado */ }
     definirSessao(null);
     definirErroRestauracao('');
-  }
+  }, []);
 
   const estadoSessao = !sessao ? 'desconectado'
     : sessao.usuario ? 'conectado'

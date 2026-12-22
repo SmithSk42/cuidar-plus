@@ -1,44 +1,27 @@
-# Cuidar+ — atualização do MVP (17/12/2026)
+# Cuidar+ | Correções de perfil e acompanhamento • 22/12/2026
 
-React + Vite, Node.js/Express e MySQL 8.0.16 ou superior. Portal profissional e acompanhamento domiciliar.
+Atualização sobre a cópia do projeto do PR #13, React e Vite com API Node.js, Express e MySQL 8.0.16 ou superior. Compatibilidade verificada em Node.js 24. O módulo de medicamentos foi mantido como no arquivo recebido.
 
-## O que mudou
+## 1. Atualizar um projeto existente
 
-- Novo cadastro profissional por convite com CREFITO obrigatório. O campo aplica máscara no formato `CREFITO-7/123456-F` (região/número e categoria de fisioterapeuta) durante a digitação, tanto no cadastro quanto na edição do perfil. O registro é normalizado, vinculado à conta e único. É uma validação de formato, **não** comprova inscrição ativa perante o conselho. O login continua com e-mail e senha.
-- O link de recuperação aparece no próprio formulário de login profissional. Novas senhas têm mínimo de 12 caracteres e máximo de 72 bytes; senhas legadas válidas continuam permitindo login. A recuperação mantém token de uso único, expiração e invalidação das sessões. O familiar que abre outro convite enquanto conectado pode aceitá-lo sem perder a sessão.
-- Edição do catálogo no modal de rotina: itens compartilhados podem ser personalizados sem alterar o catálogo de outros profissionais. Cada alteração cria uma nova versão; itens já prescritos não mudam automaticamente. Para adotar a versão nova na rotina, remova o item anterior e adicione o item revisado. O banco impede sobrescrever nome, descrição e categoria de versões existentes.
-- Parâmetros de exercício: séries opcionais, repetições opcionais quando há duração, duração em segundos opcional quando há repetições. Nenhum parâmetro vem pré-preenchido. O profissional escolhe repetições, duração ou ambos; o tempo pode ser explicado nas observações. A duração aparece em minutos e segundos quando aplicável. Os dados antigos em minutos continuam compatíveis.
-- Livro de frequência no acompanhamento individual: consulta de até 31 dias, discriminando itens realizados, parciais, não realizados, sem registro e dias sem programação. Usa a vigência da rotina, dias da semana, interrupções, versões e resultados efetivamente enviados. Dias transcorridos passam a ser preservados ao editar a rotina, mesmo se ainda não houve check-in. **Não é livro de presença em consultas presenciais nem certificação de execução física.** O livro não reconstrói programações que já foram modificadas sem versionamento em versões anteriores do sistema.
-- Dor: último nível informado no check-in, data e rotina, histórico de até dez registros, inclusive nível zero. Ausência de relato não significa ausência de dor. Não houve alteração na lógica de alertas existente.
-- Portal familiar de consulta, próprio para celular: atividades de hoje, frequência de exercícios e histórico, respeitando permissões do vínculo. Não permite enviar ou corrigir registros. A conta de cuidadores compartilhada e a identificação por telefone continuam funcionando.
-- Medicamentos: **nenhuma decisão funcional tomada neste MVP**. O módulo existente, campos, horários, confirmações, histórico e regras de acesso estão mantidos. Não foi incluído anexo de receita, nem alteradas as doses ou o campo frequência prescrita. Aguardar decisão do grupo.
+1. Faça backup do projeto, dos arquivos de configuração e do banco. Pare o Vite e a API com Ctrl+C nos respectivos terminais.
+2. Extraia o pacote em outra pasta. Para atualizar a cópia de trabalho, copie os arquivos da pasta interna `cuidar-plus` para a raiz do repositório. Preserve seu `.git`, os arquivos `.env` e eventuais mudanças locais. O pacote não inclui esses arquivos privados.
+3. Atualize **backend e frontend juntos**. A tela usa uma revisão no cabeçalho `If-Match`. Clientes desatualizados devem recarregar a página.
+4. Se o banco já corresponde ao SQL do projeto enviado, **não execute nenhum SQL**. A correção usa as tabelas existentes. Rode `npm run verificar:banco` na pasta backend. Se faltar estrutura, confira a versão do banco e as migrações históricas em uma cópia antes de alterar dados.
+5. Se as dependências da versão enviada já estão instaladas, pode pular `npm ci`. Os arquivos de dependências permanecem iguais. Para nova extração, siga os passos abaixo.
 
-## 1. Banco de dados
+**Atenção.** `database/cuida_mais.sql` exclui e recria o banco com dados fictícios. Nunca o use para atualizar uma base existente. Para uma instalação nova e vazia, utilize `database/instalacao_limpa.sql` no MySQL Workbench. Não aplique migrações históricas sobre uma instalação consolidada.
 
-Para o ambiente local de demonstração, se você concorda em descartar os dados anteriores:
+## 2. Backend no PowerShell
 
-1. Pare o backend.
-2. Abra `database/cuida_mais.sql` no MySQL Workbench e execute o arquivo inteiro. **Esse arquivo executa DROP DATABASE no banco cuidar_plus e inclui dados fictícios.** Nunca rode sobre dados que queira manter.
-3. O arquivo `database/instalacao_limpa.sql` é uma alternativa para banco vazio, sem dados fictícios e sem DROP DATABASE. Não execute por cima de um esquema já criado.
-
-Ambos contêm as mesmas definições de tabelas, incluindo CREFITO obrigatório na instalação nova, catálogo privado/versionado, segundos de duração e snapshots. Não execute migrações históricas depois de importar o SQL consolidado.
-
-### Se precisar conservar o banco existente
-
-Faça um backup integral e valide uma cópia antes. Para **o esquema imediatamente anterior a esta entrega**, execute somente `database/migracao_mvp_frequencia.sql` uma vez. Ela conserva as tabelas, associações, exercícios compartilhados, rotinas, autores e check-ins, converte minutos antigos para segundos e mantém os snapshots. Contas profissionais antigas sem CREFITO não são apagadas; em banco migrado a coluna continua nullable para preservar esses registros. Novas contas são obrigadas pela API a informar o CREFITO.
-
-DDL MySQL faz commits implícitos. Em erro, não repita cegamente nem execute o consolidado destrutivo: confira as alterações já aplicadas ou restaure o backup. Migrações anteriores estão incluídas como histórico, não como sequência a executar no banco consolidado. Esta migração e a instalação consolidada precisam ser homologadas em MySQL real antes de uso com dados reais.
-
-## 2. Backend (PowerShell)
-
-Preserve seu `backend/.env` local, que não deve ser compartilhado. Se não existir, copie o modelo:
+A partir da raiz do projeto, preserve as credenciais locais. Só copie o arquivo de exemplo se ainda não tiver configuração.
 
 ```powershell
-cd backend
-Copy-Item .env.example .env
+Set-Location backend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Ajuste host, porta, usuário, senha e nome do banco, chaves JWT/convites e, se necessário, domínio público e SMTP. Não copie senhas ou chaves de outros ambientes.
+Confira no arquivo local as variáveis do banco, chaves JWT e convites, origens e SMTP. Em seguida execute no mesmo terminal.
 
 ```powershell
 npm ci
@@ -47,69 +30,69 @@ npm test
 npm start
 ```
 
-Em outro terminal, gere o link de criação da conta profissional:
+Para um convite profissional, em outro terminal aberto na pasta backend, escolha um dos comandos.
 
 ```powershell
-cd backend
-npm run convite:profissional
+npm run convite:profissional -- gerar
+npm run convite:profissional -- gerar profissional@example.org
 ```
 
-Ou vincule o convite a um endereço previamente escolhido:
+Substitua o exemplo pelo endereço real do destinatário. Só compartilhe o link com a pessoa convidada. Se usar um túnel, ajuste `ORIGEM_PUBLICA_FRONTEND` para a origem atual no backend e reinicie a API. A variável opcional `VITE_ORIGEM_PUBLICA` no frontend controla a imagem de compartilhamento.
+
+## 3. Frontend no PowerShell
+
+Em outro terminal, a partir da raiz do projeto, execute os comandos abaixo.
 
 ```powershell
-npm run convite:profissional -- profissional@exemplo.com
-```
-
-Use um endereço verdadeiro e acessível para recuperação por e-mail. A sintaxe do e-mail é validada, mas o sistema não confirma acesso à caixa postal no cadastro. A criação manual de conta de teste (`npm run criar:fisioterapeuta`) agora também exige `CREFITO_FISIOTERAPEUTA_INICIAL` no .env.
-
-## 3. Frontend (outro PowerShell na raiz do projeto)
-
-```powershell
-cd frontend
+Set-Location frontend
 npm ci
 node --test
+npm run lint
+npm run build
 npm run dev
 ```
 
-Abra http://localhost:5173/login. Portal domiciliar: http://localhost:5173/cuidado.
+Acesse http://localhost:5173/login para o painel profissional ou http://localhost:5173/cuidado para o portal domiciliar. O proxy do Vite encaminha /api para a porta 3000.
 
-Para build de produção use `npm run build`. `VITE_ORIGEM_PUBLICA` é opcional, somente para a imagem de prévia de links (Open Graph); sem configuração não gera o aviso de variável não definida. Para links externos, mantenha `ORIGEM_PUBLICA_FRONTEND` no backend com a origem acessível ao destinatário. Ajuste hosts do Vite em vite.config.js ao mudar o domínio de desenvolvimento. SMTP requer credenciais e uma origem correta; nenhuma credencial acompanha esta entrega.
+## 4. Regras aplicadas
 
-## 4. Contas, permissões e recuperação
+- **Cadastro.** O formulário envia apenas campos alterados. Identificador, situação e contas vinculadas ficam fora da edição comum. A mudança de patologia exige justificativa. O histórico das diferenças fica em `auditoria_identificacoes` com recurso `pacientes`, separado das correções de autoria. A ação também é registrada em `auditoria_acessos`. Falha na auditoria desfaz a gravação.
+- **Concorrência.** Se outra aba alterar os dados do paciente, recarregue a ficha e confira as diferenças. Conflitos são recusados. Quando a gravação funciona e falha a nova leitura, a interface informa o resultado e bloqueia novos salvamentos até recarregar.
+- **Contato.** Telefone nacional com DDD ou código +55. E-mail de contato e contato de emergência não trocam credenciais. A observação do cadastro é visível ao paciente. Use anotações restritas para registros internos.
+- **Acessos.** A fisioterapeuta consulta as contas individuais. No acompanhamento clínico, pode convidar, revogar o vínculo específico e iniciar a recuperação assistida. A equipe de cuidadores continua compartilhada por paciente. A edição direta de contas individuais pelo perfil profissional responde HTTP 403.
+- **E-mail profissional.** Use a opção separada em Meu perfil. Informe senha atual e confirme o código de oito dígitos enviado ao novo endereço por SMTP. O código expira em dez minutos, admite cinco tentativas e fica em memória no processo da API. Após reiniciar a API ou trocar de instância, solicite novo código. Para múltiplas instâncias, use um armazenamento compartilhado. A confirmação invalida as sessões e as recuperações pendentes da conta. Entre novamente.
+- **Exercícios.** A consulta clínica inclui a origem das versões. O editor e a API recusam versões duplicadas na mesma rotina. Prescrições e check-ins antigos não são reescritos. Se uma rotina antiga já contiver duas versões, revise os parâmetros e escolha qual manter antes de salvar.
+- **CREFITO.** A máscara preserva entradas incompatíveis para correção. A validação é de formato e não comprova habilitação junto ao conselho.
 
-- Fisioterapeuta: conta individual por convite; somente pacientes vinculados.
-- Equipe de cuidadores: uma conta compartilhada por paciente configurada pelo profissional, identificação autodeclarada em cada relato por nome e telefone (não é validação por SMS); identificação pode ser corrigida/unificada/reatribuída pelo profissional com auditoria.
-- Familiar: convite individual gerado com o e-mail fornecido ao profissional; define senha e consulta apenas pacientes autorizados. Um familiar pode aceitar outro convite do mesmo perfil.
-- Contas individuais podem recuperar senha por e-mail cadastrado. O profissional pode iniciar recuperação assistida confirmando sua senha; para a equipe compartilhada, o acesso pode ser redefinido pelo profissional e o link privado pode ser disponibilizado em canal autorizado. O sistema não envia senhas em texto.
-- Mantém JWT Bearer e controles de acesso existentes. A avaliação local não é homologação de segurança para uso real.
-- O ícone de usuário abre **Meu perfil** nos três portais. Fisioterapeutas podem alterar nome, e-mail e CREFITO próprios; também podem editar os dados cadastrais e clínicos do paciente vinculado, as contas domiciliares individuais do paciente e o nome/e-mail de familiares com vínculo ativo. Essas alterações são registradas em `auditoria_acessos`.
-- Pacientes, familiares e contas domiciliares compartilhadas consultam o próprio perfil, sem edição pela interface ou pela API. Para corrigir esses dados, devem solicitar a alteração ao fisioterapeuta responsável.
-- Familiar já é um tipo de vínculo e usa uma conta individual criada por convite; não foi criada uma segunda conta ou perfil de familiar. Alterar nome/e-mail dessa conta atualiza a identidade usada em todos os vínculos ativos daquele familiar e invalida as sessões existentes, exigindo novo login. Alterar o status do paciente pode suspender seu acesso domiciliar.
-- Rotas de perfil: `GET/PATCH /api/perfil/fisioterapeuta`, `PATCH /api/perfil/pacientes/:id`, `PATCH /api/perfil/pacientes/:id/contas/:contaId`, `PATCH /api/perfil/familiares/:id` e `GET/PATCH /api/perfil/domiciliar`. As operações de escrita são autorizadas no backend pelo vínculo ativo e pelo fisioterapeuta responsável; a rota domiciliar responde `403` para alterações.
+## 5. Situação do paciente
 
-## 5. Testes e validação
+Use a ação separada **Alterar situação**, com motivo e confirmação. Antes de reativar alguém, confira os vínculos no acompanhamento clínico. As regras abaixo devem ser validadas pela equipe antes de um piloto real.
 
-Os logs estão em `testes-resultados/` e incluem testes de backend, frontend, navegador, build e lint. A validação em Chromium usa uma API simulada com dados fictícios, não o MySQL.
+| Ação | Efeito nas rotinas e nos acessos |
+| --- | --- |
+| Inativar | Suspende rotinas ativas em vigor ou futuras. Preserva suspensões anteriores. Bloqueia o portal para esse paciente e mantém os vínculos. Cancela convites pendentes e recuperações assistidas desse paciente. |
+| Reativar após pausa | Libera novamente os vínculos preservados e mantém as rotinas suspensas até a retomada manual. |
+| Dar alta | Encerra rotinas ativas e suspensas vigentes ou futuras. Revoga os vínculos e autorizações do paciente, cancela convites pendentes e desativa a equipe exclusiva. Não revoga o vínculo de outro paciente do mesmo familiar. |
+| Reativar após alta | Mantém rotinas encerradas e acessos revogados. Exige nova configuração de rotinas e acessos. |
 
-Para reproduzir o teste opcional de navegador, com o Vite rodando e Playwright disponível:
+Histórico, registros anteriores e alertas pendentes são preservados. O livro de frequência usa as interrupções e conserva os check-ins realizados. Cadastros legados com alta ou inativação sem interrupção registrada são regularizados ao reativar, sem inventar datas retroativas.
+
+## 6. Verificação
+
+Com as dependências instaladas em ambas as pastas, execute a partir da raiz, usando Node.js 24.
+
 ```powershell
-cd frontend
-npm install --no-save playwright
-npx playwright install chromium
-node testes-navegador/mvp.cjs
+node integracao/perfil.mjs
 ```
-Se já houver Chromium local, configure CHROMIUM_EXECUTAVEL com seu caminho.
 
-### Checklist de homologação no computador do projeto
+O ensaio monta a interface em React no Node, passa por HTTP local, Express e JWT e testa gravação, conflito, auditoria e ciclo do paciente. Usa SQLite temporário em memória com adaptações para o dialeto do MySQL. Não acessa seu banco nem envia e-mails. Não simula os bloqueios concorrentes do InnoDB.
 
-- [ ] Importar o SQL consolidado em um banco de testes MySQL 8; executar verificar:banco.
-- [ ] Criar convite profissional, cadastrar CREFITO, verificar duplicidade, entrar e sair.
-- [ ] Criar e personalizar um exercício; conferir outra conta profissional e uma rotina que ainda usa a versão anterior.
-- [ ] Criar rotina com tempo em segundos, sem repetições; outra com repetições, e outra combinada. Conferir no portal e histórico.
-- [ ] Usar conta de cuidador, identificar-se pelo telefone e enviar realizado, parcial e não realizado; observar um dia sem relato.
-- [ ] Conferir frequência e dor no painel; suspender/retomar a rotina; editar uma rotina iniciada e verificar as versões.
-- [ ] Convidar familiar; visualizar a frequência/relatos, verificar ausência de botões de registro; revogar vínculo e conferir bloqueio.
-- [ ] Testar recuperação por SMTP com caixa postal de teste real e confirmar revogação de sessões.
-- [ ] Se o banco existente precisar ser preservado, executar a migração em uma cópia e conferir registros e vínculos anteriores.
+Os resultados estão em `testes-resultados/`. Para o roteiro opcional de navegador, com o Vite iniciado, use na pasta frontend um ambiente de testes com Playwright e Chromium instalados e execute `node testes-navegador/mvp.cjs`.
 
-Não usar dados reais de pacientes até homologar o fluxo completo, os requisitos de segurança e as decisões do grupo sobre medicamentos.
+### Conferência antes de usar dados reais
+
+- [ ] Validar a estrutura em MySQL 8 e repetir a edição em duas abas com dados fictícios.
+- [ ] Conferir a mudança de e-mail e a recuperação de senha em caixas de teste, incluindo código inválido, expiração e novo login.
+- [ ] Testar no celular os perfis de paciente, familiar e equipe e revisar o que aparece para cada pessoa.
+- [ ] Verificar alta e pausa em datas diferentes, com vínculo adicional de um familiar e registro anterior de frequência.
+- [ ] Conferir o editor de rotina com uma versão antiga de exercício. Revisar os horários já cadastrados sem alterar prescrições de teste inadvertidamente.

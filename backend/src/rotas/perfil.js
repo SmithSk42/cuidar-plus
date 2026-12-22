@@ -4,13 +4,17 @@ const express = require('express');
 const banco = require('../banco/conexao');
 const { exigirAutenticacao } = require('../intermediarios/autenticacao');
 const { exigirAcessoDomiciliar } = require('../intermediarios/acesso-domiciliar');
-const { dataValida, emailValido, idPositivo, texto } = require('../utilitarios/validacao');
+const { emailValido, idPositivo, texto } = require('../utilitarios/validacao');
 const { normalizarCrefito } = require('../utilitarios/crefito');
 
+const { nascimentoValido, normalizarContato } = require('../utilitarios/cadastro-paciente');
+const { colunasCadastro, revisaoCadastro, registrarAlteracoes, aplicarSituacao } = require('../services/cadastro-paciente');
+const { criarTrocaEmail } = require('../services/email-profissional');
+const { criarLimite } = require('../intermediarios/limite-publico');
 const rotasPerfil = express.Router();
+rotasPerfil.patch('/fisioterapeuta/email', exigirAutenticacao, criarLimite({ maximo: 10 }), criarTrocaEmail(banco));
 const camposFisioterapeuta = {
   nome: { coluna: 'nome', tipo: 'texto', limite: 100 },
-  email: { coluna: 'email', tipo: 'email' },
   crefito: { coluna: 'crefito', tipo: 'crefito' }
 };
 const camposPaciente = {
@@ -20,19 +24,12 @@ const camposPaciente = {
   medico_acompanhante: { coluna: 'medico_acompanhante', tipo: 'opcional', limite: 150 },
   objetivo_geral: { coluna: 'objetivo_geral', tipo: 'opcional', limite: 500 },
   email: { coluna: 'email', tipo: 'opcional_email' },
-  telefone: { coluna: 'telefone', tipo: 'opcional', limite: 20 },
+  telefone: { coluna: 'telefone', tipo: 'telefone' },
   patologia_principal: { coluna: 'patologia_principal', tipo: 'texto', limite: 100 },
   nome_familiar: { coluna: 'nome_familiar', tipo: 'opcional', limite: 100 },
-  telefone_familiar: { coluna: 'telefone_familiar', tipo: 'opcional', limite: 20 },
-  status: { coluna: 'status', tipo: 'status' },
+  telefone_familiar: { coluna: 'telefone_familiar', tipo: 'telefone' },
   observacoes_cadastro: { coluna: 'observacoes_cadastro', tipo: 'opcional', limite: 500 }
 };
-const camposFamiliar = {
-  nome: { coluna: 'nome', tipo: 'texto', limite: 100 },
-  email: { coluna: 'email', tipo: 'email' }
-};
-const camposContaPaciente = camposFamiliar;
-
 function validarCampos(body, definicoes) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const nomes = Object.keys(body);
@@ -47,20 +44,20 @@ function validarCampos(body, definicoes) {
     } else if (tipo === 'opcional') {
       if (valor === null || (typeof valor === 'string' && !valor.trim())) valores[nome] = null;
       else valores[nome] = texto(valor, limite);
-    } else if (tipo === 'email') {
-      valores[nome] = emailValido(valor);
+    } else if (tipo === 'telefone') {
+      valores[nome] = normalizarContato(valor);
     } else if (tipo === 'opcional_email') {
       valores[nome] = valor === null || (typeof valor === 'string' && !valor.trim()) ? null : emailValido(valor);
     } else if (tipo === 'crefito') {
       valores[nome] = normalizarCrefito(valor);
     } else if (tipo === 'data') {
-      valores[nome] = dataValida(valor) && valor <= new Date().toISOString().slice(0, 10)
+      valores[nome] = nascimentoValido(valor)
         ? valor
         : null;
     } else if (tipo === 'status') {
       valores[nome] = ['Ativo', 'Inativo', 'Alta'].includes(valor) ? valor : null;
     }
-    const campoOpcional = tipo === 'opcional' || tipo === 'opcional_email';
+    const campoOpcional = tipo === 'telefone' || tipo === 'opcional' || tipo === 'opcional_email';
     const vazio = valor === null || (typeof valor === 'string' && !valor.trim());
     if (valores[nome] === null && (!campoOpcional || !vazio)) return null;
   }
@@ -75,15 +72,6 @@ function montarAtualizacao(valores, definicoes) {
   };
 }
 
-async function registrarAuditoria(conexao, atorId, pacienteId, acao, recurso, recursoId) {
-  await conexao.execute(
-    `INSERT INTO auditoria_acessos
-      (tipo_ator,ator_id,paciente_id,acao,recurso,recurso_id)
-     VALUES('Fisioterapeuta',?,?,?,?,?)`,
-    [atorId, pacienteId, acao, recurso, String(recursoId)]
-  );
-}
-
 rotasPerfil.get('/fisioterapeuta', exigirAutenticacao, async (req, res, next) => {
   try {
     const [[fisioterapeuta]] = await banco.execute(
@@ -93,10 +81,7 @@ rotasPerfil.get('/fisioterapeuta', exigirAutenticacao, async (req, res, next) =>
     if (!fisioterapeuta) return res.status(404).json({ erro: 'Perfil não encontrado.' });
 
     const [pacientes] = await banco.execute(
-      `SELECT id,nome,DATE_FORMAT(data_nascimento,'%Y-%m-%d') AS data_nascimento,
-        nome_preferido,medico_acompanhante,objetivo_geral,
-        email,telefone,patologia_principal,nome_familiar,telefone_familiar,status,observacoes_cadastro
-       FROM pacientes WHERE fisioterapeuta_id=? ORDER BY nome,id`,
+      `SELECT ${colunasCadastro} FROM pacientes WHERE fisioterapeuta_id=? ORDER BY nome,id`,
       [req.usuario.id]
     );
     const [contasPaciente] = await banco.execute(
@@ -121,6 +106,7 @@ rotasPerfil.get('/fisioterapeuta', exigirAutenticacao, async (req, res, next) =>
       });
     }
     for (const paciente of pacientes) {
+      paciente.revisao = revisaoCadastro(paciente);
       paciente.contasDomiciliares = contasPorPaciente.get(Number(paciente.id));
     }
     const [vinculos] = await banco.execute(
@@ -160,7 +146,7 @@ rotasPerfil.get('/fisioterapeuta', exigirAutenticacao, async (req, res, next) =>
 
 rotasPerfil.patch('/fisioterapeuta', exigirAutenticacao, async (req, res, next) => {
   const valores = validarCampos(req.body, camposFisioterapeuta);
-  if (!valores) return res.status(400).json({ erro: 'Informe nome, e-mail ou CREFITO válidos.' });
+  if (!valores) return res.status(400).json({ erro: 'Confira o nome e o CREFITO. Use a confirmação de e-mail para trocar o acesso.' });
   const atualizacao = montarAtualizacao(valores, camposFisioterapeuta);
   let conexao;
   try {
@@ -197,131 +183,89 @@ rotasPerfil.patch('/fisioterapeuta', exigirAutenticacao, async (req, res, next) 
   }
 });
 
-rotasPerfil.patch('/pacientes/:id', exigirAutenticacao, async (req, res, next) => {
-  const pacienteId = idPositivo(req.params.id);
-  const valores = validarCampos(req.body, camposPaciente);
-  if (!pacienteId || !valores) return res.status(400).json({ erro: 'Informe dados válidos para o paciente.' });
-  const atualizacao = montarAtualizacao(valores, camposPaciente);
-  let conexao;
-  try {
-    conexao = await banco.getConnection();
-    await conexao.beginTransaction();
-    const [[paciente]] = await conexao.execute(
-      'SELECT id FROM pacientes WHERE id=? AND fisioterapeuta_id=? FOR UPDATE',
-      [pacienteId, req.usuario.id]
-    );
-    if (!paciente) {
-      await conexao.rollback();
-      return res.status(404).json({ erro: 'Paciente não encontrado.' });
+function atualizarPaciente(situacao) {
+  return async (req, res, next) => {
+    const pacienteId = idPositivo(req.params.id);
+    const body = req.body;
+    if (!pacienteId || !body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ erro: 'Informe dados válidos para o paciente.' });
     }
-    await conexao.execute(
-      `UPDATE pacientes SET ${atualizacao.sql} WHERE id=? AND fisioterapeuta_id=?`,
-      [...atualizacao.parametros, pacienteId, req.usuario.id]
-    );
-    await registrarAuditoria(conexao, req.usuario.id, pacienteId, 'Atualizou perfil', 'pacientes', pacienteId);
-    await conexao.commit();
-    res.json({ mensagem: 'Cadastro do paciente atualizado.' });
-  } catch (erro) {
-    if (conexao) await conexao.rollback();
-    if (erro.code === 'ER_DUP_ENTRY') return res.status(409).json({ erro: 'E-mail já cadastrado para outro paciente.' });
-    next(erro);
-  } finally {
-    conexao?.release();
-  }
-});
+    const { motivo, confirmado, ...dados } = body;
+    const campos = situacao ? { status: { coluna: 'status', tipo: 'status' } } : camposPaciente;
+    const valores = validarCampos(dados, campos);
+    if (!valores || (!situacao && confirmado !== undefined)) {
+      const telefoneInvalido = ['telefone','telefone_familiar'].find(k => dados[k] && !normalizarContato(dados[k]));
+      let erro = telefoneInvalido
+        ? 'Confira o telefone ' + (telefoneInvalido === 'telefone' ? 'do paciente' : 'de emergência') + ', incluindo o DDD.'
+        : 'Confira os dados informados. Altere a situação do paciente separadamente.';
+      if (dados.data_nascimento !== undefined && !nascimentoValido(dados.data_nascimento)) erro = 'Confira a data de nascimento. Ela deve ser válida e não pode estar no futuro.';
+      if (dados.email && !emailValido(dados.email)) erro = 'Confira o e-mail de contato do paciente.';
+      return res.status(400).json({ erro });
+    }
+    const justificativa = texto(motivo, 250);
+    if ((situacao && confirmado !== true) || ((situacao || motivo !== undefined || 'patologia_principal' in dados)
+      && (!justificativa || justificativa.length < 8))) {
+      return res.status(400).json({ erro: 'Confirme a alteração e descreva o motivo em 8 a 250 caracteres.' });
+    }
+    const revisao = req.headers?.['if-match'];
+    if (!revisao) return res.status(428).json({ erro: 'Reabra o perfil para conferir a versão atual do cadastro.' });
+    let conexao;
+    try {
+      conexao = await banco.getConnection();
+      await conexao.beginTransaction();
+      const [[paciente]] = await conexao.execute(
+        `SELECT ${colunasCadastro} FROM pacientes WHERE id=? AND fisioterapeuta_id=? FOR UPDATE`,
+        [pacienteId, req.usuario.id]
+      );
+      if (!paciente) {
+        await conexao.rollback();
+        return res.status(404).json({ erro: 'Paciente não encontrado.' });
+      }
+      if (revisao !== '"' + revisaoCadastro(paciente) + '"') {
+        await conexao.rollback();
+        return res.status(409).json({ erro: 'Cadastro alterado em outra tela. Recarregue e confira os dados antes de salvar.' });
+      }
+      const alteracoes = Object.fromEntries(Object.entries(valores).filter(([k,v]) => v !== paciente[k]));
+      if (!Object.keys(alteracoes).length) {
+        await conexao.rollback();
+        return res.json({ mensagem: 'O cadastro já estava atualizado.' });
+      }
+      if (situacao) {
+        if (paciente.status === 'Alta' && valores.status !== 'Ativo') {
+          await conexao.rollback();
+          return res.status(409).json({ erro: 'O paciente já recebeu alta. Apenas a reativação está disponível.' });
+        }
+        // Cadastros legados podem ter rotinas ainda ativas e convites pendentes.
+        // Ao retornar, aplicar a política do estado anterior sem inventar datas retroativas.
+        const politica = valores.status === 'Ativo' ? paciente.status : valores.status;
+        await aplicarSituacao(conexao, req.usuario.id, pacienteId, politica, justificativa);
+      }
+      const atualizacao = montarAtualizacao(alteracoes, campos);
+      await conexao.execute(
+        `UPDATE pacientes SET ${atualizacao.sql} WHERE id=? AND fisioterapeuta_id=?`,
+        [...atualizacao.parametros, pacienteId, req.usuario.id]
+      );
+      await registrarAlteracoes(conexao, req.usuario.id, paciente, alteracoes, justificativa || 'Correção cadastral');
+      await conexao.commit();
+      res.json({ mensagem: situacao ? 'Situação atualizada.' : 'Cadastro do paciente atualizado.' });
+    } catch (erro) {
+      if (conexao) await conexao.rollback();
+      if (erro.code === 'ER_DUP_ENTRY') return res.status(409).json({ erro: 'E-mail já cadastrado para outro paciente.' });
+      next(erro);
+    } finally {
+      conexao?.release();
+    }
+  };
+}
 
-rotasPerfil.patch('/pacientes/:id/contas/:contaId', exigirAutenticacao, async (req, res, next) => {
-  const pacienteId = idPositivo(req.params.id);
-  const contaId = idPositivo(req.params.contaId);
-  const valores = validarCampos(req.body, camposContaPaciente);
-  if (!pacienteId || !contaId || !valores) return res.status(400).json({ erro: 'Informe nome e e-mail válidos para a conta do paciente.' });
-  const atualizacao = montarAtualizacao(valores, camposContaPaciente);
-  let conexao;
-  try {
-    conexao = await banco.getConnection();
-    await conexao.beginTransaction();
-    const [[conta]] = await conexao.execute(
-      `SELECT u.id AS usuario_id,p.id AS paciente_id
-       FROM usuarios_domiciliares u
-       JOIN vinculos_cuidado v ON v.usuario_id=u.id AND v.papel='Paciente' AND v.status='Ativo'
-       JOIN pacientes p ON p.id=v.paciente_id AND p.fisioterapeuta_id=?
-       WHERE p.id=? AND u.id=? AND u.ativo=TRUE AND u.modo='Conta' AND u.equipe_paciente_id IS NULL
-       FOR UPDATE`,
-      [req.usuario.id, pacienteId, contaId]
-    );
-    if (!conta) {
-      await conexao.rollback();
-      return res.status(404).json({ erro: 'Conta individual ativa não encontrada para este paciente.' });
-    }
-    await conexao.execute(
-      `UPDATE usuarios_domiciliares SET ${atualizacao.sql},versao_sessao=versao_sessao+1
-       WHERE id=? AND ativo=TRUE AND modo='Conta' AND equipe_paciente_id IS NULL`,
-      [...atualizacao.parametros, conta.usuario_id]
-    );
-    await registrarAuditoria(
-      conexao,
-      req.usuario.id,
-      pacienteId,
-      'Atualizou conta de paciente',
-      'usuarios_domiciliares',
-      conta.usuario_id
-    );
-    await conexao.commit();
-    res.json({ mensagem: 'Conta do paciente atualizada. Ele precisará entrar novamente.' });
-  } catch (erro) {
-    if (conexao) await conexao.rollback();
-    if (erro.code === 'ER_DUP_ENTRY') return res.status(409).json({ erro: 'E-mail já utilizado por outra conta.' });
-    next(erro);
-  } finally {
-    conexao?.release();
-  }
-});
+rotasPerfil.patch('/pacientes/:id', exigirAutenticacao, atualizarPaciente(false));
+rotasPerfil.patch('/pacientes/:id/situacao', exigirAutenticacao, atualizarPaciente(true));
 
-rotasPerfil.patch('/familiares/:id', exigirAutenticacao, async (req, res, next) => {
-  const familiarId = idPositivo(req.params.id);
-  const valores = validarCampos(req.body, camposFamiliar);
-  if (!familiarId || !valores) return res.status(400).json({ erro: 'Informe nome e e-mail válidos para o familiar.' });
-  const atualizacao = montarAtualizacao(valores, camposFamiliar);
-  let conexao;
-  try {
-    conexao = await banco.getConnection();
-    await conexao.beginTransaction();
-    const [[vinculo]] = await conexao.execute(
-      `SELECT p.id AS paciente_id
-       FROM usuarios_domiciliares u
-       JOIN vinculos_cuidado v ON v.usuario_id=u.id AND v.papel='Familiar' AND v.status='Ativo'
-       JOIN pacientes p ON p.id=v.paciente_id AND p.fisioterapeuta_id=?
-       WHERE u.id=? AND u.ativo=TRUE AND u.modo='Conta' AND u.equipe_paciente_id IS NULL
-       ORDER BY p.id LIMIT 1 FOR UPDATE`,
-      [req.usuario.id, familiarId]
-    );
-    if (!vinculo) {
-      await conexao.rollback();
-      return res.status(404).json({ erro: 'Familiar não encontrado nos pacientes vinculados.' });
-    }
-    await conexao.execute(
-      `UPDATE usuarios_domiciliares SET ${atualizacao.sql},versao_sessao=versao_sessao+1
-       WHERE id=? AND ativo=TRUE AND modo='Conta' AND equipe_paciente_id IS NULL`,
-      [...atualizacao.parametros, familiarId]
-    );
-    await registrarAuditoria(
-      conexao,
-      req.usuario.id,
-      vinculo.paciente_id,
-      'Atualizou perfil de familiar',
-      'usuarios_domiciliares',
-      familiarId
-    );
-    await conexao.commit();
-    res.json({ mensagem: 'Cadastro do familiar atualizado. Ele precisará entrar novamente.' });
-  } catch (erro) {
-    if (conexao) await conexao.rollback();
-    if (erro.code === 'ER_DUP_ENTRY') return res.status(409).json({ erro: 'E-mail já utilizado por outra conta.' });
-    next(erro);
-  } finally {
-    conexao?.release();
-  }
-});
+function contaSomenteLeitura(_req, res) {
+  return res.status(403).json({ erro: 'Conta individual somente para consulta. Gerencie o vínculo no acompanhamento do paciente.' });
+}
+rotasPerfil.patch('/pacientes/:id/contas/:contaId', exigirAutenticacao, contaSomenteLeitura);
+rotasPerfil.patch('/familiares/:id', exigirAutenticacao, contaSomenteLeitura);
 
 rotasPerfil.get('/domiciliar', exigirAcessoDomiciliar, async (req, res, next) => {
   const usuarioId = req.usuarioDomiciliar.id;

@@ -118,7 +118,13 @@ async function salvarRotina(req,res,next){
     conexao=await banco.getConnection();await conexao.beginTransaction();
     const [p]=await conexao.execute("SELECT id FROM pacientes WHERE id=? AND fisioterapeuta_id=? AND status='Ativo' FOR UPDATE",[paciente,req.usuario.id]);
     if(!p.length){await conexao.rollback();return res.status(404).json({erro:'Paciente ativo não encontrado.'});}
-    if(idsEx.size){const lista=[...idsEx];const [a]=await conexao.query(`SELECT id FROM exercicios WHERE id IN (${lista.map(()=>'?').join(',')}) AND (fisioterapeuta_id IS NULL OR fisioterapeuta_id=?)`,[...lista,req.usuario.id]);if(a.length!==lista.length){await conexao.rollback();return requisicaoInvalida(res,'Exercício inexistente ou não autorizado.');}}
+    if(idsEx.size){const lista=[...idsEx];const [a]=await conexao.query(`SELECT id,exercicio_origem_id FROM exercicios WHERE id IN (${lista.map(()=>'?').join(',')}) AND (fisioterapeuta_id IS NULL OR fisioterapeuta_id=?)`,[...lista,req.usuario.id]);if(a.length!==lista.length){await conexao.rollback();return requisicaoInvalida(res,'Exercício inexistente ou não autorizado.');}
+      const origens = new Set(a.map(ex => Number(ex.exercicio_origem_id ?? ex.id)));
+      if (origens.size !== lista.length) {
+        await conexao.rollback();
+        return requisicaoInvalida(res,'A rotina já contém outra versão do mesmo exercício.');
+      }
+    }
     if(idsMed.size){const lista=[...idsMed];const [a]=await conexao.query(`SELECT id FROM medicamentos WHERE id IN (${lista.map(()=>'?').join(',')})`,lista);if(a.length!==lista.length){await conexao.rollback();return requisicaoInvalida(res,'Medicamento inexistente.');}}
     let inicioEfetivo=inicio, antiga=null, novaVersao=false, destino, versao=1, revisao=1;
     let prescricoesAntigas=[];

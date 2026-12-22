@@ -1,7 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-
-> backend@1.0.0 verificar:banco
-> node scripts/verificar-banco.js
-
-◇ injected env (0) from .env
-Estrutura incompatível: connect ECONNREFUSED 127.0.0.1:3306
