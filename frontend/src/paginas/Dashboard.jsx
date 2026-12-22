@@ -90,7 +90,7 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
           <button type="button" className="cd-botao-primario" onClick={()=>acao('Novo Paciente')} aria-label="Novo Paciente"><Icone nome="person_add"/><span>Novo Paciente</span></button>
           <span className="cd-separador" aria-hidden="true"/>
           <button type="button" className="cd-notificacoes" aria-label={`Ver alertas urgentes: ${dados.alertasUrgentes} pendentes`} title="Ver alertas urgentes" onClick={abrirAlertas}><Icone nome="notifications"/>{temUrgentes&&<span/>}</button>
-          <div className="cd-perfil"><Icone nome="person"/></div>
+          <button type="button" className="cd-perfil" aria-label="Abrir meu perfil" title="Meu perfil" disabled={visualizacao} onClick={()=>navigate('/perfil')}><Icone nome="person"/></button>
         </div>
       </header>
       <main className="cd-principal">

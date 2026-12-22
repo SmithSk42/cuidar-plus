@@ -23,6 +23,13 @@
   line-height: 1.5;
 }
 
+.cp-cadastro-profissional .cp-cadastro-crefito-ajuda {
+  color: #53625e;
+  font-size: 11px;
+  line-height: 1.4;
+  margin-top: -2px;
+}
+
 .cp-cadastro-profissional a.cp-cadastro-link {
   color: white;
   text-decoration: none;

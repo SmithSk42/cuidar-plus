@@ -2,6 +2,7 @@ import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { apiRequest } from '../servicos/api.js';
+import { mascararCrefito } from '../utilitarios/crefito.js';
 import './login-fisioterapeuta.css';
 import './cadastro-profissional.css';
 
@@ -34,6 +35,14 @@ export default function CadastroProfissional() {
   }, [token]);
 
   function alterar(campo, valor) { definirDados(d => ({ ...d, [campo]: valor })); }
+  function alterarCrefito(evento) {
+    const input = evento.currentTarget;
+    const resultado = mascararCrefito(input.value, input.selectionStart);
+    alterar('crefito', resultado.valor);
+    requestAnimationFrame(() => {
+      if (document.activeElement === input) input.setSelectionRange(resultado.cursor, resultado.cursor);
+    });
+  }
   async function cadastrar(evento) {
     evento.preventDefault();
     if (enviando || estado !== 'pronto') return;
@@ -82,7 +91,8 @@ export default function CadastroProfissional() {
           <label htmlFor="cad-nome">Nome completo</label>
           <div className="cp-login-campo"><Icone nome="person"/><input id="cad-nome" autoComplete="name" maxLength={100} value={dados.nome} onChange={e=>alterar('nome',e.target.value)} required placeholder="Seu nome completo" /></div>
           <label htmlFor="cad-crefito">Registro profissional (CREFITO)</label>
-          <div className="cp-login-campo"><Icone nome="badge"/><input id="cad-crefito" autoComplete="off" maxLength={60} value={dados.crefito} onChange={e=>alterar('crefito',e.target.value)} required placeholder="CREFITO-7/123456-F" /></div>
+          <div className="cp-login-campo"><Icone nome="badge"/><input id="cad-crefito" autoComplete="off" maxLength={22} pattern="CREFITO-[1-9][0-9]?/[1-9][0-9]{0,8}-F" title="Use o formato CREFITO-região/número-F, por exemplo CREFITO-7/123456-F." value={dados.crefito} onChange={alterarCrefito} required placeholder="CREFITO-7/123456-F" aria-describedby="cad-crefito-ajuda" /></div>
+          <small id="cad-crefito-ajuda" className="cp-cadastro-crefito-ajuda">Digite região/número (ex.: 7/123456); o prefixo e o sufixo F são aplicados automaticamente.</small>
           <label htmlFor="cad-email">{emailVinculado ? 'E-mail do convite' : 'E-mail profissional'}</label>
           <div className="cp-login-campo"><Icone nome="mail"/><input id="cad-email" type="email" autoComplete="username" maxLength={150} value={dados.email} readOnly={emailVinculado} onChange={e=>{ if (!emailVinculado) alterar('email',e.target.value); }} placeholder="Seu e-mail profissional" required /></div>
           <label htmlFor="cad-senha">Senha de acesso</label>

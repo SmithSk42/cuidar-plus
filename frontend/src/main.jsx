@@ -30,6 +30,7 @@ function Aplicacao(){return <BrowserRouter><Routes>
   <Route path="/dashboard" element={<PortalAutenticacao/>}/>
   <Route path="/acompanhamento" element={<PortalAutenticacao/>}/>
   <Route path="/acompanhamento-clinico" element={<PortalAutenticacao/>}/>
+  <Route path="/perfil" element={<PortalAutenticacao/>}/>
   <Route path="/visualizacao-dashboard" element={<Dashboard visualizacao/>}/>
   <Route path="/cuidado" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
   <Route path="/cuidado/ativar" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>

@@ -3,10 +3,11 @@ import {Link, NavLink} from 'react-router-dom';
 import ConfirmacaoSaida from './ConfirmacaoSaida.jsx';
 import Icone from './IconeDashboard.jsx';
 
-const icones = {dashboard:'grid_view',acompanhamento:'clinical_notes',alertas:'notifications_active',relatorios:'analytics',agenda:'calendar_today',configuracoes:'tune'};
+const icones = {dashboard:'grid_view',acompanhamento:'clinical_notes',perfil:'person',alertas:'notifications_active',relatorios:'analytics',agenda:'calendar_today',configuracoes:'tune'};
 const navegacao = [
   {id:'dashboard',nome:'Dashboard',to:'/dashboard'},
   {id:'acompanhamento',nome:'Acompanhamento',to:'/acompanhamento-clinico'},
+  {id:'perfil',nome:'Meu perfil',to:'/perfil'},
   {id:'alertas',nome:'Alertas'},
   {id:'relatorios',nome:'Relatórios'},
   {id:'agenda',nome:'Agenda'},
