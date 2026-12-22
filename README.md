@@ -1,151 +1,111 @@
-# 🏥 Cuidar+ (Cuida Mais)
+# Cuidar+ — atualização do MVP (17/12/2026)
 
-Projeto de extensão desenvolvido pelos alunos do Bacharelado em Sistemas de Informação (BSI) do Instituto Federal da Bahia (IFBA) para a disciplina de ACEX II.
+React + Vite, Node.js/Express e MySQL 8.0.16 ou superior. Portal profissional e acompanhamento domiciliar.
 
-O **Cuidar+** é uma solução digital criada para aproximar a rede de apoio (familiares e cuidadores) do fisioterapeuta responsável, centralizando informações, organizando rotinas de reabilitação e facilitando o acompanhamento da evolução funcional do paciente fora do ambiente clínico.
+## O que mudou
 
-## 🛠️ Stack Tecnológica e Arquitetura
-* **Front-end (Fisioterapeuta):** React.js (Web Dashboard)
-* **Front-end (Paciente):** React (PWA - Progressive Web App focado em acessibilidade para idosos)
-* **Back-end:** Node.js (API REST)
-* **Banco de Dados:** MySQL 8.0.16+
-* **Mensageria:** Integração com API do WhatsApp
+- Novo cadastro profissional por convite com CREFITO obrigatório. O registro é normalizado com região e número (ex.: `CREFITO-7/123456-F`), vinculado à conta e único. É uma validação de formato, **não** comprova inscrição ativa perante o conselho. O login continua com e-mail e senha.
+- O link de recuperação aparece no próprio formulário de login profissional. Novas senhas têm mínimo de 12 caracteres e máximo de 72 bytes; senhas legadas válidas continuam permitindo login. A recuperação mantém token de uso único, expiração e invalidação das sessões. O familiar que abre outro convite enquanto conectado pode aceitá-lo sem perder a sessão.
+- Edição do catálogo no modal de rotina: itens compartilhados podem ser personalizados sem alterar o catálogo de outros profissionais. Cada alteração cria uma nova versão; itens já prescritos não mudam automaticamente. Para adotar a versão nova na rotina, remova o item anterior e adicione o item revisado. O banco impede sobrescrever nome, descrição e categoria de versões existentes.
+- Parâmetros de exercício: séries opcionais, repetições opcionais quando há duração, duração em segundos opcional quando há repetições. Nenhum parâmetro vem pré-preenchido. O profissional escolhe repetições, duração ou ambos; o tempo pode ser explicado nas observações. A duração aparece em minutos e segundos quando aplicável. Os dados antigos em minutos continuam compatíveis.
+- Livro de frequência no acompanhamento individual: consulta de até 31 dias, discriminando itens realizados, parciais, não realizados, sem registro e dias sem programação. Usa a vigência da rotina, dias da semana, interrupções, versões e resultados efetivamente enviados. Dias transcorridos passam a ser preservados ao editar a rotina, mesmo se ainda não houve check-in. **Não é livro de presença em consultas presenciais nem certificação de execução física.** O livro não reconstrói programações que já foram modificadas sem versionamento em versões anteriores do sistema.
+- Dor: último nível informado no check-in, data e rotina, histórico de até dez registros, inclusive nível zero. Ausência de relato não significa ausência de dor. Não houve alteração na lógica de alertas existente.
+- Portal familiar de consulta, próprio para celular: atividades de hoje, frequência de exercícios e histórico, respeitando permissões do vínculo. Não permite enviar ou corrigir registros. A conta de cuidadores compartilhada e a identificação por telefone continuam funcionando.
+- Medicamentos: **nenhuma decisão funcional tomada neste MVP**. O módulo existente, campos, horários, confirmações, histórico e regras de acesso estão mantidos. Não foi incluído anexo de receita, nem alteradas as doses ou o campo frequência prescrita. Aguardar decisão do grupo.
 
-## 📂 Estrutura do Repositório (Monorepo)
-* `/frontend`: Contém o código fonte da aplicação Web (React) e PWA.
-* `/backend`: Contém a API REST (Node.js) e as configurações de banco de dados.
-* `/database`: Contém o esquema MySQL e migrações.
+## 1. Banco de dados
 
-## Autenticação e check-in do paciente
+Para o ambiente local de demonstração, se você concorda em descartar os dados anteriores:
 
-O portal do paciente está disponível em `/paciente`. Ele cria contas de paciente,
-faz login pela API e registra check-ins no MySQL. O acesso do fisioterapeuta está
-em `/fisioterapeuta` (também na página inicial); lá é possível cadastrar conta
-com nome, CREFITO, e-mail e senha. Ambos usam `POST /api/login`, que valida a
-senha com bcrypt e retorna JWT; cada portal aceita apenas seu próprio perfil.
-O painel de fisioterapia após o login ainda exibe dados demonstrativos e suas
-funções de cadastro/listagem/tarefas ainda não persistem no MySQL.
+1. Pare o backend.
+2. Abra `database/cuida_mais.sql` no MySQL Workbench e execute o arquivo inteiro. **Esse arquivo executa DROP DATABASE no banco cuidar_plus e inclui dados fictícios.** Nunca rode sobre dados que queira manter.
+3. O arquivo `database/instalacao_limpa.sql` é uma alternativa para banco vazio, sem dados fictícios e sem DROP DATABASE. Não execute por cima de um esquema já criado.
 
-O código está organizado em módulos de configuração, banco, middleware,
-serviços e rotas dentro de `backend/src/`. O guia de apresentação com roteiro,
-mapa dos arquivos e falas sugeridas está em
-[`docs/GUIA_APRESENTACAO_AUTENTICACAO.md`](./docs/GUIA_APRESENTACAO_AUTENTICACAO.md).
+Ambos contêm as mesmas definições de tabelas, incluindo CREFITO obrigatório na instalação nova, catálogo privado/versionado, segundos de duração e snapshots. Não execute migrações históricas depois de importar o SQL consolidado.
 
-### Configuração local
+### Se precisar conservar o banco existente
 
-1. Instale e inicie o MySQL Server 8.0.16+ e crie as tabelas executando
-   `database/schema.sql` no MySQL Workbench ou no cliente MySQL a partir da raiz:
+Faça um backup integral e valide uma cópia antes. Para **o esquema imediatamente anterior a esta entrega**, execute somente `database/migracao_mvp_frequencia.sql` uma vez. Ela conserva as tabelas, associações, exercícios compartilhados, rotinas, autores e check-ins, converte minutos antigos para segundos e mantém os snapshots. Contas profissionais antigas sem CREFITO não são apagadas; em banco migrado a coluna continua nullable para preservar esses registros. Novas contas são obrigadas pela API a informar o CREFITO.
 
-   No PowerShell deste computador, na raiz do repositório:
+DDL MySQL faz commits implícitos. Em erro, não repita cegamente nem execute o consolidado destrutivo: confira as alterações já aplicadas ou restaure o backup. Migrações anteriores estão incluídas como histórico, não como sequência a executar no banco consolidado. Esta migração e a instalação consolidada precisam ser homologadas em MySQL real antes de uso com dados reais.
 
-   ```powershell
-   & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" --user=root --password --execute="source database/schema.sql"
-   ```
+## 2. Backend (PowerShell)
 
-   O cliente solicitará a senha administrativa localmente; não coloque essa
-   senha no comando nem no repositório. Se `mysql` estiver no `PATH`, também
-   pode usar `mysql --user=root --password --execute="source database/schema.sql"`.
+Preserve seu `backend/.env` local, que não deve ser compartilhado. Se não existir, copie o modelo:
 
-   O script cria o banco `cuidar_plus` e as tabelas necessárias. Para um MySQL
-   que já tenha a tabela `pacientes`, mas ainda não tenha as colunas `email` e
-   `senha_hash`, aplique `database/migrations/001_patient_auth.mysql.sql` uma
-   única vez, em vez de reaplicar o esquema completo.
-2. Crie um usuário exclusivo para a API no MySQL (troque a senha de exemplo):
+```powershell
+cd backend
+Copy-Item .env.example .env
+```
 
-   ```sql
-   CREATE USER 'cuidar_app'@'localhost' IDENTIFIED BY 'defina-uma-senha-forte';
-   GRANT SELECT, INSERT ON cuidar_plus.* TO 'cuidar_app'@'localhost';
-   ```
+Ajuste host, porta, usuário, senha e nome do banco, chaves JWT/convites e, se necessário, domínio público e SMTP. Não copie senhas ou chaves de outros ambientes.
 
-   Para desenvolvimento com API e banco em máquinas diferentes, configure o
-   host autorizado do usuário e as regras de rede do MySQL para permitir apenas
-   a máquina da API.
-3. Edite `backend/.env` (ou copie `backend/.env.example` caso ainda não exista)
-   e configure `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` e `DB_NAME`.
-   `JWT_SECRET` precisa ser um segredo aleatório com no mínimo 32 bytes. Não
-   envie o arquivo `.env` ao Git.
-4. Instale as dependências e inicie a API:
+```powershell
+npm ci
+npm run verificar:banco
+npm test
+npm start
+```
 
-   ```sh
-   cd backend
-   npm install
-   npm run dev
-   ```
+Em outro terminal, gere o link de criação da conta profissional:
 
-5. Para criar uma conta de fisioterapeuta pela tela, acesse
-   `http://localhost:5173/fisioterapeuta`, selecione **Cadastrar-se** e informe
-   nome, CREFITO, e-mail e senha. O cadastro grava a senha como hash bcrypt.
-   Como alternativa administrativa/local, ainda está disponível o comando
-   `npm run create:fisioterapeuta`, que usa o mesmo serviço de cadastro da API:
+```powershell
+cd backend
+npm run convite:profissional
+```
 
-   ```sh
-   cd backend
-   npm run create:fisioterapeuta
-   ```
+Ou vincule o convite a um endereço previamente escolhido:
 
-   O comando solicita os mesmos dados no terminal e mascara a senha.
-6. Em outro terminal, copie `frontend/.env.example` para `frontend/.env`, ajuste
-   `VITE_API_URL` se necessário e reinicie o Vite para carregar essa variável:
+```powershell
+npm run convite:profissional -- profissional@exemplo.com
+```
 
-   ```sh
-   cd frontend
-   npm install
-   npm run dev
-   ```
+Use um endereço verdadeiro e acessível para recuperação por e-mail. A sintaxe do e-mail é validada, mas o sistema não confirma acesso à caixa postal no cadastro. A criação manual de conta de teste (`npm run criar:fisioterapeuta`) agora também exige `CREFITO_FISIOTERAPEUTA_INICIAL` no .env.
 
-   Se a API estiver na porta 3001, por exemplo, defina
-   `VITE_API_URL=http://127.0.0.1:3001` em `frontend/.env`.
+## 3. Frontend (outro PowerShell na raiz do projeto)
 
-### Testar os dois logins
+```powershell
+cd frontend
+npm ci
+node --test
+npm run dev
+```
 
-* **Paciente:** acesse `http://localhost:5173/paciente`, crie a conta, confirme o
-  cadastro e entre usando exatamente o mesmo e-mail e senha. Após o login,
-  registre um check-in e confira o registro na lista da tela e na tabela
-  `checkins` do MySQL.
-* **Fisioterapeuta:** acesse `http://localhost:5173/fisioterapeuta`, selecione
-  **Cadastrar-se**, informe os dados solicitados e entre com o e-mail e senha
-  cadastrados. O portal confirmará o perfil autenticado e abrirá o painel.
-* Para as credenciais conferidas diretamente pela API, `POST /api/login` espera
-  JSON no formato `{"email":"...","senha":"..."}`. Contas antigas de
-  fisioterapeutas só conseguem entrar se `senha_hash` contiver um hash bcrypt
-  compatível; senha em texto puro não é aceita.
+Abra http://localhost:5173/login. Portal domiciliar: http://localhost:5173/cuidado.
 
-Para testar em um celular físico, use o endereço IP da máquina na rede local em
-`VITE_API_URL` (e inclua a origem do front-end em `CORS_ORIGINS`); `localhost` no
-celular aponta para o próprio celular. Emuladores podem exigir o endereço de
-host específico da plataforma.
+Para build de produção use `npm run build`. `VITE_ORIGEM_PUBLICA` é opcional, somente para a imagem de prévia de links (Open Graph); sem configuração não gera o aviso de variável não definida. Para links externos, mantenha `ORIGEM_PUBLICA_FRONTEND` no backend com a origem acessível ao destinatário. Ajuste hosts do Vite em vite.config.js ao mudar o domínio de desenvolvimento. SMTP requer credenciais e uma origem correta; nenhuma credencial acompanha esta entrega.
 
-### Endpoints implementados
+## 4. Contas, permissões e recuperação
 
-* `POST /api/pacientes/registro` — cria paciente e armazena a senha com bcrypt.
-* `POST /api/fisioterapeutas/registro` — cria fisioterapeuta com CREFITO, verifica
-  e-mail/CREFITO duplicados e armazena a senha com bcrypt.
-* `POST /api/login` — autentica fisioterapeuta ou paciente e retorna JWT Bearer
-  com validade de uma hora.
-* `POST /api/checkin` — requer JWT de paciente; associa o registro ao paciente
-  do token, valida atividades, dor (0–10) e observações.
-* `GET /api/checkins/meus` — lista até 30 check-ins do paciente autenticado.
-* `GET /api/health` — verifica se a API consegue consultar o MySQL.
+- Fisioterapeuta: conta individual por convite; somente pacientes vinculados.
+- Equipe de cuidadores: uma conta compartilhada por paciente configurada pelo profissional, identificação autodeclarada em cada relato por nome e telefone (não é validação por SMS); identificação pode ser corrigida/unificada/reatribuída pelo profissional com auditoria.
+- Familiar: convite individual gerado com o e-mail fornecido ao profissional; define senha e consulta apenas pacientes autorizados. Um familiar pode aceitar outro convite do mesmo perfil.
+- Contas individuais podem recuperar senha por e-mail cadastrado. O profissional pode iniciar recuperação assistida confirmando sua senha; para a equipe compartilhada, o acesso pode ser redefinido pelo profissional e o link privado pode ser disponibilizado em canal autorizado. O sistema não envia senhas em texto.
+- Mantém JWT Bearer e controles de acesso existentes. A avaliação local não é homologação de segurança para uso real.
 
-### Próximas ações recomendadas
+## 5. Testes e validação
 
-O cadastro de paciente e o cadastro de fisioterapeuta são abertos; o CREFITO
-informado não é verificado junto ao conselho profissional. Antes de usar dados
-clínicos reais, restrinja o cadastro de fisioterapeutas a convite/aprovação e
-verifique o registro profissional, além de implementar convite/validação de
-pacientes, vínculo controlado com o profissional responsável, recuperação segura
-de senha, limitação de tentativas de login e HTTPS. No app
-mobile nativo, armazene o token no armazenamento seguro do sistema (Keychain /
-Keystore); a interface web/PWA atual mantém a sessão em `sessionStorage`.
+Os logs estão em `testes-resultados/` e incluem testes de backend, frontend, navegador, build e lint. A validação em Chromium usa uma API simulada com dados fictícios, não o MySQL.
 
-## 👥 Equipe de Desenvolvimento (Grupo A)
-* **Gestor do Processo:** Osmir Santos Meira
-* **Desenvolvedores:**
-  * Lucas Oliveira
-  * Sávio Neri
-  * Sérgio Emílio
-  * Filipe Alves
-  * Luis Felipe da Silva
+Para reproduzir o teste opcional de navegador, com o Vite rodando e Playwright disponível:
+```powershell
+cd frontend
+npm install --no-save playwright
+npx playwright install chromium
+node testes-navegador/mvp.cjs
+```
+Se já houver Chromium local, configure CHROMIUM_EXECUTAVEL com seu caminho.
 
----
-*Projeto em desenvolvimento - Etapas 2 e 3*
+### Checklist de homologação no computador do projeto
+
+- [ ] Importar o SQL consolidado em um banco de testes MySQL 8; executar verificar:banco.
+- [ ] Criar convite profissional, cadastrar CREFITO, verificar duplicidade, entrar e sair.
+- [ ] Criar e personalizar um exercício; conferir outra conta profissional e uma rotina que ainda usa a versão anterior.
+- [ ] Criar rotina com tempo em segundos, sem repetições; outra com repetições, e outra combinada. Conferir no portal e histórico.
+- [ ] Usar conta de cuidador, identificar-se pelo telefone e enviar realizado, parcial e não realizado; observar um dia sem relato.
+- [ ] Conferir frequência e dor no painel; suspender/retomar a rotina; editar uma rotina iniciada e verificar as versões.
+- [ ] Convidar familiar; visualizar a frequência/relatos, verificar ausência de botões de registro; revogar vínculo e conferir bloqueio.
+- [ ] Testar recuperação por SMTP com caixa postal de teste real e confirmar revogação de sessões.
+- [ ] Se o banco existente precisar ser preservado, executar a migração em uma cópia e conferir registros e vínculos anteriores.
+
+Não usar dados reais de pacientes até homologar o fluxo completo, os requisitos de segurança e as decisões do grupo sobre medicamentos.

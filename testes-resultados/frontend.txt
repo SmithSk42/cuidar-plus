@@ -1,0 +1,25 @@
+✔ telefone nacional recebe DDI 55 (0.81844ms)
+✔ telefone com DDI não duplica (0.123923ms)
+✔ telefone ausente ou inválido não gera link (0.105115ms)
+✔ rotina de exercício válida (1.619263ms)
+✔ paciente obrigatório (0.192404ms)
+✔ data inválida e fim anterior (0.1964ms)
+✔ séries inválidas e duração fora do limite direcionam para exercício (0.173036ms)
+✔ medicamento incompleto direciona para aba e campo corretos (0.612345ms)
+✔ horário em branco ou repetido é rejeitado (0.300905ms)
+✔ medicamentos requerem confirmação mesmo com exercícios válidos (0.174027ms)
+✔ medicamento sem exercícios também pode compor a rotina (0.185504ms)
+✔ payload mantém horários, dias, revisão e ordem dos exercícios (0.291231ms)
+✔ edição preserva dados e horários da prescrição anterior (0.49443ms)
+✔ exercício por tempo sem séries ou repetições é válido; vazio não é (0.168879ms)
+✔ edição recupera segundos de dados anteriores e preserva parâmetros opcionais (0.131214ms)
+✔ exibição não mostra null e converte segundos em minutos e segundos (0.131094ms)
+✔ novo exercício exige parâmetros escolhidos pelo profissional, sem valores pré-preenchidos (0.119848ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130.768183
