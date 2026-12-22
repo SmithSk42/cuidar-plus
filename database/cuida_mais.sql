@@ -18,9 +18,10 @@ USE cuidar_plus;
 -- ==========================================
 
 CREATE TABLE fisioterapeutas (
+    versao_sessao INT NOT NULL DEFAULT 0,
     id INT AUTO_INCREMENT PRIMARY KEY,
     nome VARCHAR(100) NOT NULL,
-    crefito VARCHAR(30) NULL UNIQUE,
+    crefito VARCHAR(30) NOT NULL UNIQUE,
     email VARCHAR(150) NOT NULL UNIQUE,
     senha_hash VARCHAR(255) NOT NULL,
     perfil ENUM('Fisioterapeuta') NOT NULL DEFAULT 'Fisioterapeuta',
@@ -79,12 +80,48 @@ CREATE TABLE pacientes (
 -- 2. CATÁLOGO E PRESCRIÇÕES (ROTINAS)
 -- ==========================================
 
+CREATE TABLE cuidadores_identificados (
+ id INT AUTO_INCREMENT PRIMARY KEY, paciente_id INT NOT NULL,
+ nome VARCHAR(100) NOT NULL, telefone VARCHAR(20) NOT NULL,
+ unificado_em INT NULL, criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_cuidador_paciente (id,paciente_id),
+ INDEX idx_cuidador_telefone (paciente_id,telefone),
+ FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
+ FOREIGN KEY (unificado_em,paciente_id) REFERENCES cuidadores_identificados(id,paciente_id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+CREATE TABLE auditoria_identificacoes (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, paciente_id INT NOT NULL,
+ fisioterapeuta_id INT NOT NULL, recurso VARCHAR(80) NOT NULL, recurso_id BIGINT NOT NULL,
+ motivo VARCHAR(250) NOT NULL, anterior JSON NOT NULL, novo JSON NOT NULL,
+ criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
+ FOREIGN KEY (fisioterapeuta_id,paciente_id) REFERENCES pacientes(fisioterapeuta_id,id) ON DELETE RESTRICT,
+ INDEX idx_audit_ident (paciente_id,id)
+) ENGINE=InnoDB;
+
+CREATE TABLE recuperacoes_senha (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, perfil ENUM('profissional','domiciliar') NOT NULL,
+ usuario_id INT NOT NULL, token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+ expira_em DATETIME NOT NULL, usado_em DATETIME NULL, versao_sessao INT NOT NULL,
+ profissional_id INT NULL, paciente_id INT NULL,
+ INDEX idx_recuperacao_conta(perfil,usuario_id),
+ FOREIGN KEY(profissional_id,paciente_id) REFERENCES pacientes(fisioterapeuta_id,id)
+) ENGINE=InnoDB;
 CREATE TABLE exercicios (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    nome VARCHAR(100) NOT NULL UNIQUE,
+    nome VARCHAR(100) NOT NULL,
     descricao VARCHAR(255) NOT NULL,
     categoria ENUM('Alongamento', 'Fortalecimento', 'Mobilidade', 'Respiratorio', 'Outros') NOT NULL,
-    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    fisioterapeuta_id INT NULL COMMENT 'NULL = catálogo compartilhado',
+    exercicio_origem_id INT NULL,
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    nome_ativo VARCHAR(100) GENERATED ALWAYS AS (IF(ativo,nome,NULL)) STORED,
+    origem_ativa INT GENERATED ALWAYS AS (IF(ativo,exercicio_origem_id,NULL)) STORED,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_exercicio_nome_ativo (fisioterapeuta_id,nome_ativo),
+    UNIQUE KEY uk_exercicio_origem_ativa (fisioterapeuta_id,origem_ativa),
+    FOREIGN KEY (fisioterapeuta_id) REFERENCES fisioterapeutas(id) ON DELETE RESTRICT,
+    FOREIGN KEY (exercicio_origem_id) REFERENCES exercicios(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE rotinas (
@@ -141,14 +178,17 @@ CREATE TABLE rotinas_itens (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     rotina_id INT NOT NULL,
     exercicio_id INT NOT NULL,
-    series INT NOT NULL DEFAULT 1 CHECK (series > 0),
-    repeticoes INT NOT NULL DEFAULT 1 CHECK (repeticoes > 0),
-    duracao_minutos SMALLINT UNSIGNED NULL,
+    series INT NULL DEFAULT NULL CHECK (series BETWEEN 1 AND 50),
+    repeticoes INT NULL DEFAULT NULL CHECK (repeticoes BETWEEN 1 AND 1000),
+    duracao_minutos SMALLINT UNSIGNED NULL, -- compatibilidade com dados anteriores
+    duracao_segundos INT UNSIGNED NULL,
     ordem SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     observacoes VARCHAR(150) NULL,
     dias_semana SET('Seg','Ter','Qua','Qui','Sex','Sab','Dom') NULL COMMENT 'NULL = todos os dias',
 
     CONSTRAINT chk_rotina_item_duracao CHECK (duracao_minutos IS NULL OR duracao_minutos BETWEEN 1 AND 1440),
+    CONSTRAINT chk_rotina_item_segundos CHECK (duracao_segundos IS NULL OR duracao_segundos BETWEEN 1 AND 86400),
+    CONSTRAINT chk_rotina_item_parametros CHECK (repeticoes IS NOT NULL OR duracao_segundos IS NOT NULL OR duracao_minutos IS NOT NULL),
     CONSTRAINT uk_rotina_exercicio UNIQUE (rotina_id, exercicio_id),
     CONSTRAINT uk_item_id_rotina UNIQUE (id, rotina_id),
 
@@ -166,6 +206,8 @@ CREATE TABLE rotinas_itens (
 -- ==========================================
 
 CREATE TABLE usuarios_domiciliares (
+    equipe_paciente_id INT NULL UNIQUE,
+    versao_sessao INT NOT NULL DEFAULT 0,
     id INT AUTO_INCREMENT PRIMARY KEY,
     nome VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
@@ -179,7 +221,7 @@ CREATE TABLE vinculos_cuidado (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     usuario_id INT NOT NULL,
     paciente_id INT NOT NULL,
-    papel ENUM('Paciente','Cuidador') NOT NULL,
+    papel ENUM('Paciente','Cuidador','Familiar') NOT NULL,
     status ENUM('Ativo','Revogado') NOT NULL DEFAULT 'Ativo',
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     revogado_em DATETIME NULL,
@@ -198,7 +240,7 @@ CREATE TABLE convites_cuidado (
     fisioterapeuta_id INT NOT NULL,
     nome_convidado VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL,
-    papel ENUM('Paciente','Cuidador') NOT NULL,
+    papel ENUM('Paciente','Cuidador','Familiar') NOT NULL,
     modo ENUM('Conta','Dispositivo') NOT NULL DEFAULT 'Conta',
     token_hash CHAR(64) NOT NULL UNIQUE,
     token_cifrado VARCHAR(255) NULL,
@@ -215,6 +257,8 @@ CREATE TABLE convites_cuidado (
 ) ENGINE=InnoDB;
 
 CREATE TABLE checkins (
+    autor_nome VARCHAR(100) NULL, autor_telefone VARCHAR(20) NULL,
+    cuidador_id INT NULL,
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     paciente_id INT NOT NULL,
     rotina_id INT NOT NULL,
@@ -236,7 +280,8 @@ CREATE TABLE checkins (
     CONSTRAINT fk_checkin_rotina_do_paciente FOREIGN KEY (rotina_id, paciente_id)
         REFERENCES rotinas(id, paciente_id) ON DELETE RESTRICT,
     CONSTRAINT fk_checkin_usuario FOREIGN KEY (registrado_por_usuario_id)
-        REFERENCES usuarios_domiciliares(id) ON DELETE RESTRICT
+        REFERENCES usuarios_domiciliares(id) ON DELETE RESTRICT,
+    FOREIGN KEY (cuidador_id,paciente_id) REFERENCES cuidadores_identificados(id,paciente_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE checkins_itens (
@@ -247,9 +292,10 @@ CREATE TABLE checkins_itens (
     resultado ENUM('Realizado','Parcial','Nao_Realizado') NULL,
     motivo_nao_realizacao VARCHAR(150) NULL,
     snapshot_nome VARCHAR(100) NOT NULL,
-    snapshot_series INT NOT NULL,
-    snapshot_repeticoes INT NOT NULL,
+    snapshot_series INT NULL,
+    snapshot_repeticoes INT NULL,
     snapshot_duracao_minutos SMALLINT UNSIGNED NULL,
+    snapshot_duracao_segundos INT UNSIGNED NULL,
     snapshot_reconstituido BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (checkin_id, rotina_item_id),
     CONSTRAINT fk_checkin_item_checkin FOREIGN KEY (checkin_id) REFERENCES checkins(id) ON DELETE CASCADE,
@@ -420,6 +466,8 @@ CREATE TABLE rotinas_medicamentos (
 ) ENGINE=InnoDB;
 
 CREATE TABLE registros_medicamentos (
+    autor_nome VARCHAR(100) NULL, autor_telefone VARCHAR(20) NULL,
+    cuidador_id INT NULL,
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     horario_id BIGINT NOT NULL,
     medicamento_paciente_id BIGINT NOT NULL,
@@ -439,10 +487,13 @@ CREATE TABLE registros_medicamentos (
     FOREIGN KEY (medicamento_paciente_id, paciente_id) REFERENCES medicamentos_pacientes(id, paciente_id) ON DELETE RESTRICT,
     FOREIGN KEY (usuario_domiciliar_id, paciente_id) REFERENCES vinculos_cuidado(usuario_id, paciente_id) ON DELETE RESTRICT,
     FOREIGN KEY (fisioterapeuta_id, paciente_id) REFERENCES pacientes(fisioterapeuta_id, id) ON DELETE RESTRICT,
-    INDEX idx_registros_medicamento_paciente (paciente_id, data_programada)
+    INDEX idx_registros_medicamento_paciente (paciente_id, data_programada),
+    FOREIGN KEY (cuidador_id,paciente_id) REFERENCES cuidadores_identificados(id,paciente_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE ocorrencias (
+    autor_nome VARCHAR(100) NULL, autor_telefone VARCHAR(20) NULL,
+    cuidador_id INT NULL,
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     paciente_id INT NOT NULL,
     usuario_domiciliar_id INT NULL,
@@ -465,11 +516,14 @@ CREATE TABLE ocorrencias (
     FOREIGN KEY (usuario_domiciliar_id, paciente_id) REFERENCES vinculos_cuidado(usuario_id, paciente_id) ON DELETE RESTRICT,
     FOREIGN KEY (fisioterapeuta_id, paciente_id) REFERENCES pacientes(fisioterapeuta_id, id) ON DELETE RESTRICT,
     INDEX idx_ocorrencias_paciente (paciente_id, ocorrido_em),
-    INDEX idx_ocorrencias_status (status, criado_em)
+    INDEX idx_ocorrencias_status (status, criado_em),
+    FOREIGN KEY (cuidador_id,paciente_id) REFERENCES cuidadores_identificados(id,paciente_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Histórico imutável de correções efetuadas no portal domiciliar.
 CREATE TABLE correcoes_checkins (
+    autor_nome VARCHAR(100) NULL, autor_telefone VARCHAR(20) NULL,
+    cuidador_id INT NULL,
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     checkin_id BIGINT NOT NULL,
     usuario_domiciliar_id INT NOT NULL,
@@ -479,10 +533,13 @@ CREATE TABLE correcoes_checkins (
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (checkin_id) REFERENCES checkins(id) ON DELETE RESTRICT,
     FOREIGN KEY (usuario_domiciliar_id) REFERENCES usuarios_domiciliares(id) ON DELETE RESTRICT,
-    INDEX idx_correcao_checkin (checkin_id, criado_em)
+    INDEX idx_correcao_checkin (checkin_id, criado_em),
+    FOREIGN KEY (cuidador_id) REFERENCES cuidadores_identificados(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE correcoes_medicamentos (
+    autor_nome VARCHAR(100) NULL, autor_telefone VARCHAR(20) NULL,
+    cuidador_id INT NULL,
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     registro_medicamento_id BIGINT NOT NULL,
     usuario_domiciliar_id INT NOT NULL,
@@ -494,7 +551,8 @@ CREATE TABLE correcoes_medicamentos (
     criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (registro_medicamento_id) REFERENCES registros_medicamentos(id) ON DELETE RESTRICT,
     FOREIGN KEY (usuario_domiciliar_id) REFERENCES usuarios_domiciliares(id) ON DELETE RESTRICT,
-    INDEX idx_correcao_medicamento (registro_medicamento_id, criado_em)
+    INDEX idx_correcao_medicamento (registro_medicamento_id, criado_em),
+    FOREIGN KEY (cuidador_id) REFERENCES cuidadores_identificados(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- Ligação opcional do alerta ao relato; não apaga histórico.
@@ -587,6 +645,18 @@ CREATE TABLE autorizacoes_acesso (
 
 DELIMITER //
 
+CREATE TRIGGER trg_exercicio_versao_imutavel
+BEFORE UPDATE ON exercicios
+FOR EACH ROW
+BEGIN
+    IF NOT (NEW.nome <=> OLD.nome) OR NOT (NEW.descricao <=> OLD.descricao)
+        OR NOT (NEW.categoria <=> OLD.categoria)
+        OR NOT (NEW.fisioterapeuta_id <=> OLD.fisioterapeuta_id)
+        OR NOT (NEW.exercicio_origem_id <=> OLD.exercicio_origem_id) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Crie uma nova versao do exercicio';
+    END IF;
+END //
+
 CREATE TRIGGER trg_checkins_itens_snapshot_imutavel
 BEFORE UPDATE ON checkins_itens
 FOR EACH ROW
@@ -595,6 +665,7 @@ BEGIN
        OR NOT (NEW.snapshot_series <=> OLD.snapshot_series)
        OR NOT (NEW.snapshot_repeticoes <=> OLD.snapshot_repeticoes)
        OR NOT (NEW.snapshot_duracao_minutos <=> OLD.snapshot_duracao_minutos)
+       OR NOT (NEW.snapshot_duracao_segundos <=> OLD.snapshot_duracao_segundos)
        OR NOT (NEW.snapshot_reconstituido <=> OLD.snapshot_reconstituido) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Snapshot da prescricao nao pode ser alterado';
     END IF;

@@ -1,1 +1,9 @@
-Faça backup. Execute apenas database/migracao_ciclo_rotinas.sql no banco existente. Substitua os arquivos na raiz do projeto. Reinicie backend e gere novo build frontend. O SQL cuida_mais.sql recria o banco e inclui dados de teste: não execute sobre dados existentes.
+Cuidar+ — MVP atualizado (17/12/2026).
+Leia README.md antes de executar.
+Banco novo/desenvolvimento: database/cuida_mais.sql (APAGA o banco anterior e cria dados fictícios).
+Banco vazio sem demonstração: database/instalacao_limpa.sql.
+Banco anterior que precisa ser preservado: backup e database/migracao_mvp_frequencia.sql uma única vez, somente se for o esquema da entrega anterior.
+Não execute as migrações antigas depois do SQL consolidado.
+Preserve o .env local do backend. Execute npm ci, npm run verificar:banco, npm test e npm start.
+Frontend: npm ci e npm run dev. Para gerar link de profissional: npm run convite:profissional no backend.
+Medicamentos e receitas aguardam decisão do grupo. Os resultados e limitações dos testes estão em testes-resultados/.

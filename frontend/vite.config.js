@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import process from 'node:process';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -15,8 +16,13 @@ const proxyApi = {
     },
 };
 
-export default defineConfig({
-    plugins: [react(), tailwindcss()],
+export default defineConfig(({mode})=>{
+    const env=loadEnv(mode,process.cwd(),'VITE_');
+    const origem=env.VITE_ORIGEM_PUBLICA;
+    let imagem='/icone-512.png';
+    if(origem){try{const u=new URL(origem);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash)imagem=u.origin+imagem;}catch{/* origem opcional inválida: usa caminho local */}}
+    return {
+    plugins: [react(), tailwindcss(), {name:'cuidar-imagem-social',transformIndexHtml(html){return html.replace('property="og:image" content="/icone-512.png"',`property="og:image" content="${imagem}"`);}}],
 
     // Ambiente de desenvolvimento
     server: {
@@ -45,4 +51,5 @@ export default defineConfig({
             'Referrer-Policy': 'no-referrer',
         },
     },
+};
 });

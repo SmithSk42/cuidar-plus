@@ -29,6 +29,7 @@ function prepararSessaoDomiciliar(usuario, vinculos) {
   };
   const token = jwt.sign({
     id: usuario.id,
+    versao_sessao: usuario.versao_sessao||0,
     email: usuario.modo==='Dispositivo'?null:usuario.email,
     modo: usuario.modo||'Conta',
     perfil: 'domiciliar',

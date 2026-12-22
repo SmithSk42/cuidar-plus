@@ -8,24 +8,24 @@ function configurarSimulacao(opcoes = {}) {
   const rotas = { post: new Map(), get: new Map() };
   const convite = {
     id: 5, paciente_id: 17, nome_convidado: 'Pessoa Convidada',
-    email: 'cuidador@example.com', papel: 'Cuidador', modo: opcoes.dispositivo?'Dispositivo':'Conta', revogado_em:opcoes.revogado?new Date():null,
+    email: 'cuidador@example.com', papel: opcoes.dispositivo?'Paciente':'Familiar', modo: opcoes.dispositivo?'Dispositivo':'Conta', revogado_em:opcoes.revogado?new Date():null,
     usado_em: opcoes.usado ? new Date() : null,
     expirado: opcoes.expirado ? 1 : 0
   };
   const usuario = {
     id: 77, nome: 'Pessoa Convidada', email: 'cuidador@example.com',
-    senha_hash: 'bcrypt:senhasegura123', ativo: 1
+    senha_hash: 'bcrypt:senhasegura123', ativo: 1, modo:'Conta', versao_sessao:0
   };
   const vinculos = opcoes.multiplos
-    ? [{ paciente_id: 17, papel: 'Cuidador' }, { paciente_id: 18, papel: 'Paciente' }]
-    : [{ paciente_id: 17, papel: 'Cuidador' }];
+    ? [{ paciente_id: 17, papel: 'Familiar' }, { paciente_id: 18, papel: 'Paciente' }]
+    : [{ paciente_id: 17, papel: 'Familiar' }];
 
   async function execute(sql, valores = []) {
     eventos.push({ sql: sql.trim(), valores });
     if (/FROM convites_cuidado/.test(sql)) return [[opcoes.inexistente ? undefined : convite].filter(Boolean)];
     if (/FROM pacientes WHERE/.test(sql)) return [[{id:17}]];
     if (/FROM usuarios_domiciliares/.test(sql)) {
-      if (/SELECT id FROM/.test(sql)) return [[opcoes.contaExistente ? usuario : undefined].filter(Boolean)];
+      if (/SELECT id,senha_hash/.test(sql)) return [[opcoes.contaExistente ? usuario : undefined].filter(Boolean)];
       return [[usuario]];
     }
     if (/FROM vinculos_cuidado/.test(sql)) return [vinculos];
@@ -101,7 +101,7 @@ test('ativa uma unica vez, com dados somente do convite, transacao e token', asy
   assert.deepEqual(sim.eventos.find(e => e.sql?.includes('INSERT INTO usuarios_domiciliares')).valores,
     ['Pessoa Convidada', 'cuidador@example.com', 'bcrypt:senhasegura123','Conta']);
   assert.equal(sim.eventos.find(e => e.jwt).jwt.paciente_id, 17);
-  assert.equal(sim.eventos.find(e => e.jwt).jwt.papel, 'Cuidador');
+  assert.equal(sim.eventos.find(e => e.jwt).jwt.papel, 'Familiar');
 });
 
 test('convite ja utilizado nao gera conta nem vinculo', async () => {
@@ -116,7 +116,7 @@ test('convite ja utilizado nao gera conta nem vinculo', async () => {
 test('convite expirado e conta existente retornam codigos distintos', async () => {
   for (const [opcoes, status, codigo] of [
     [{ expirado: true }, 410, 'CONVITE_EXPIRADO'],
-    [{ contaExistente: true }, 409, 'CONTA_EXISTENTE']
+    [{ contaExistente: true }, 403, 'CONTA_EXISTENTE']
   ]) {
     const sim = configurarSimulacao(opcoes);
     const resp = await sim.chamar('post', '/ativar', { codigo_convite: 'a'.repeat(64), senha: 'senha-super-123' });
@@ -151,3 +151,10 @@ test('convite de dispositivo ativa sem senha e cria sessão específica', async 
 });
 test('convite revogado não cria conta',async()=>{const sim=configurarSimulacao({revogado:true});const r=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),senha:'segura123456'});assert.equal(r.status,410);assert.equal(r.dados.codigo,'CONVITE_REVOGADO');assert.ok(!sim.eventos.some(e=>e.sql?.includes('INSERT INTO')));});
 test('convite de dispositivo não é convertido em conta por alteração do cliente',async()=>{const sim=configurarSimulacao({dispositivo:true});const r=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),senha:'segura123456'});assert.equal(r.status,400);assert.equal(r.dados.codigo,'MODO_CONVITE');});
+
+test('convite existente exige senha da própria conta e consome convite',async()=>{const sim=configurarSimulacao({contaExistente:true});const r=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),senha:'senhasegura123'});assert.equal(r.status,200);assert.ok(sim.eventos.includes('commit'));assert.ok(sim.eventos.some(e=>e.sql?.includes('UPDATE convites_cuidado')));});
+
+test('novo acesso com senha menor que 12 caracteres é recusado sem criar conta, mantendo entrada legada',async()=>{
+ const sim=configurarSimulacao();const r=await sim.chamar('post','/ativar',{codigo_convite:'a'.repeat(64),senha:'dezletras1'});
+ assert.equal(r.status,400);assert.ok(!sim.eventos.some(e=>e.sql?.includes('INSERT INTO usuarios_domiciliares')));
+});

@@ -1,4 +1,5 @@
 import React from 'react';
+import RecuperarSenha from './paginas/RecuperarSenha.jsx';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter, Navigate, Route, Routes} from 'react-router-dom';
 import CadastroProfissional from './paginas/CadastroProfissional.jsx';
@@ -24,6 +25,7 @@ function InicioAplicativo(){
 function Aplicacao(){return <BrowserRouter><Routes>
   <Route path="/" element={<InicioAplicativo/>}/>
   <Route path="/cadastro-profissional" element={<CadastroProfissional/>}/>
+  <Route path="/recuperar-senha" element={<RecuperarSenha/>}/>
   <Route path="/login" element={<PortalAutenticacao/>}/>
   <Route path="/dashboard" element={<PortalAutenticacao/>}/>
   <Route path="/acompanhamento" element={<PortalAutenticacao/>}/>
@@ -31,6 +33,7 @@ function Aplicacao(){return <BrowserRouter><Routes>
   <Route path="/visualizacao-dashboard" element={<Dashboard visualizacao/>}/>
   <Route path="/cuidado" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
   <Route path="/cuidado/ativar" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
+  <Route path="/familiar" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
   <Route path="/paciente" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
   <Route path="*" element={<Navigate to="/dashboard" replace/>}/>
 </Routes></BrowserRouter>;}

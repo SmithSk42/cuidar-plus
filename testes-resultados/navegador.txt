@@ -1,0 +1,6 @@
+PASS: cadastro vinculado ao convite inclui CREFITO e confirma criação
+PASS: login profissional, livro de frequência e dor zero não tratada como ausência
+PASS: personalizar catálogo e salvar rotina exclusivamente por tempo
+PASS: familiar em tela móvel, sem ações de registro e sem medicamentos não autorizados
+PASS: convite adicional em sessão familiar existente
+TOTAL: 5 cenários Chromium aprovados, API simulada; nenhum erro JS de página.

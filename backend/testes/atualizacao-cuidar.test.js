@@ -26,11 +26,11 @@ test('correção vincula alerta legado sem criar outro alerta',async()=>{
  const chamadas=[];const db={execute:async(sql,args)=>{chamadas.push({sql,args});return sql.includes('INSERT INTO ocorrencias')?[{insertId:42}]:[[{id:19,ocorrencia_id:null}]];}};
  await registrarAlertaDor(db,{checkinId:11,pacienteId:4,dor:10,dorAnterior:7});assert.equal(chamadas.length,3);assert.match(chamadas[2].sql,/UPDATE alertas/);assert.deepEqual(chamadas[2].args.slice(-2),[42,19]);
 });
-function simularRotina({registros=0,proprietario=true,substituida=false,versao=1,origem=7,revisao=1,revisaoEnviada=1,medicamentos=[],prescricoes=[],falhar=false,omitirMedicamentos=false}={}){
+function simularRotina({inicio='2026-11-29',registros=0,proprietario=true,substituida=false,versao=1,origem=7,revisao=1,revisaoEnviada=1,medicamentos=[],prescricoes=[],falhar=false,omitirMedicamentos=false}={}){
  const rotas=new Map(),eventos=[];
  const conn={beginTransaction:async()=>eventos.push('begin'),commit:async()=>eventos.push('commit'),rollback:async()=>eventos.push('rollback'),release:()=>eventos.push('release'),query:async(sql,args)=>{eventos.push({sql,args});if(sql.includes('CURDATE()'))return [[{hoje:'2026-11-29'}]];return [[{id:3}]];},execute:async(sql,args)=>{
    eventos.push({sql,args});if(sql.includes('FROM pacientes WHERE'))return [proprietario?[{id:2}]:[]];
-   if(sql.includes('FROM rotinas WHERE'))return [[{id:7,status:'Ativa',inicio:'2026-11-20',fim:null,versao,rotina_origem_id:origem,revisao,substituida_por:substituida?8:null}]];
+   if(sql.includes('FROM rotinas WHERE'))return [[{id:7,status:'Ativa',inicio,fim:null,versao,rotina_origem_id:origem,revisao,substituida_por:substituida?8:null}]];
    if(sql.includes('FROM checkins WHERE'))return [[{total:registros,ultimo:registros?'2026-11-26':null}]];
    if(sql.includes('FROM rotinas_medicamentos rm JOIN'))return [prescricoes];
    if(sql.includes('FROM registros_medicamentos WHERE'))return [[{total:0}]];
@@ -43,11 +43,11 @@ function simularRotina({registros=0,proprietario=true,substituida=false,versao=1
  async function chamar(nova=false){let status=200,dados;await rotas.get(nova?'/':'/:rotinaId')({params:nova?{}:{rotinaId:'7'},usuario:{id:1},body:{paciente_id:2,titulo:'Rotina alterada',data_inicio:'2026-11-29',revisao:revisaoEnviada,itens:[{exercicio_id:3,series:3,repeticoes:15,dias_semana:['Seg'],duracao_minutos:10}],...(omitirMedicamentos?{}:{medicamentos}),confirmou_prescricao:true}}, {status(v){status=v;return this;},json(v){dados=v;}},e=>{throw e;});return {status,dados};}
  return {eventos,chamar};
 }
-test('edição sem check-ins mantém ID e versão, incrementa revisão e atualiza itens',async()=>{
+test('edição antes de dias transcorridos e sem check-ins mantém ID e versão',async()=>{
  const sim=simularRotina();const r=await sim.chamar();assert.equal(r.status,200);assert.equal(r.dados.id,7);assert.equal(r.dados.versao,1);assert.equal(r.dados.revisao,2);assert.equal(r.dados.nova_versao,false);assert.ok(sim.eventos.some(e=>e.sql?.includes('UPDATE rotinas SET titulo=')));assert.ok(sim.eventos.some(e=>e.sql?.includes('DELETE FROM rotinas_itens')));assert.ok(!sim.eventos.some(e=>e.sql?.includes('INSERT INTO rotinas(')));assert.ok(sim.eventos.includes('commit'));
 });
 test('qualquer check-in anterior cria nova versão com origem v1 e preserva itens',async()=>{
- const sim=simularRotina({registros:1,versao:2,origem:4});const r=await sim.chamar();assert.equal(r.status,200);assert.equal(r.dados.id,9);assert.equal(r.dados.versao,3);assert.equal(r.dados.data_inicio,'2026-11-29');assert.equal(r.dados.nova_versao,true);assert.ok(sim.eventos.includes('commit'));assert.ok(sim.eventos.some(e=>e.sql?.includes("status='Substituida',substituida_por=?")));assert.ok(!sim.eventos.some(e=>e.sql?.includes('DELETE')));assert.deepEqual(sim.eventos.find(e=>e.sql?.includes('INSERT INTO rotinas(')).args.slice(-2),[4,3]);assert.equal(sim.eventos.find(e=>e.sql?.includes('INSERT INTO rotinas_itens')).args.at(-1),10);
+ const sim=simularRotina({registros:1,versao:2,origem:4});const r=await sim.chamar();assert.equal(r.status,200);assert.equal(r.dados.id,9);assert.equal(r.dados.versao,3);assert.equal(r.dados.data_inicio,'2026-11-29');assert.equal(r.dados.nova_versao,true);assert.ok(sim.eventos.includes('commit'));assert.ok(sim.eventos.some(e=>e.sql?.includes("status='Substituida',substituida_por=?")));assert.ok(!sim.eventos.some(e=>e.sql?.includes('DELETE')));assert.deepEqual(sim.eventos.find(e=>e.sql?.includes('INSERT INTO rotinas(')).args.slice(-2),[4,3]);assert.deepEqual(sim.eventos.find(e=>e.sql?.includes('INSERT INTO rotinas_itens')).args.slice(-2),[10,600]);
 });
 test('criação inicial vincula a origem ao próprio ID',async()=>{const sim=simularRotina();const r=await sim.chamar(true);assert.equal(r.status,201);assert.equal(r.dados.versao,1);assert.deepEqual(sim.eventos.find(e=>e.sql?.includes('SET rotina_origem_id=')).args,[9,9]);});
 test('edição de rotina de outro profissional é rejeitada sem gravar',async()=>{
@@ -63,3 +63,5 @@ const prescricao={...med,id:15,horario:'08:00:00',dias_semana:null,status:'Ativo
 test('nova versão reutiliza prescrição e horários quando não foram alterados',async()=>{const sim=simularRotina({registros:1,medicamentos:[med],prescricoes:[prescricao]});const r=await sim.chamar();assert.equal(r.status,200);assert.deepEqual(sim.eventos.find(e=>e.sql?.includes('INSERT INTO rotinas_medicamentos')).args,[9,15,2]);assert.ok(!sim.eventos.some(e=>e.sql?.includes('INSERT INTO medicamentos_pacientes')||e.sql?.includes('INSERT INTO horarios_medicamentos')));});
 test('edição sem medicamentos no payload copia vínculos anteriores na nova versão',async()=>{const sim=simularRotina({registros:1,omitirMedicamentos:true,prescricoes:[prescricao]});await sim.chamar();assert.deepEqual(sim.eventos.find(e=>e.sql?.includes('INSERT INTO rotinas_medicamentos')).args,[9,7]);});
 test('mudança explícita de prescrição cria novo registro sem modificar o antigo',async()=>{const sim=simularRotina({registros:1,medicamentos:[{...med,dose_informada:'2 unidades'}],prescricoes:[prescricao]});await sim.chamar();assert.ok(sim.eventos.some(e=>e.sql?.includes('INSERT INTO medicamentos_pacientes')));assert.ok(!sim.eventos.some(e=>e.sql?.includes('UPDATE medicamentos_pacientes')));});
+
+test('rotina iniciada em dia anterior sem check-in preserva programação pregressa',async()=>{const sim=simularRotina({inicio:'2026-11-20'});const r=await sim.chamar();assert.equal(r.dados.nova_versao,true);assert.ok(sim.eventos.some(e=>e.sql?.includes('COALESCE(?,data_inicio)')));assert.ok(!sim.eventos.some(e=>e.sql?.includes('DELETE FROM rotinas_itens')));});

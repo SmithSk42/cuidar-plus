@@ -20,7 +20,7 @@ export default function InicioCuidador({usuario, paciente, rotinas, medicamentos
   const dataLegivel=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long'}).format(data?new Date(`${data}T12:00:00`):new Date());
   return <div className="pc-pagina pc-inicio-novo">
     <section className="pc-card pc-saudacao pc-saudacao-nova">
-      <div className="pc-saudacao-linha"><span className="pc-eyebrow">{dataLegivel}</span><span className="pc-papel">{proprioPaciente?'Meu cuidado':'Portal do cuidador'}</span></div>
+      <div className="pc-saudacao-linha"><span className="pc-eyebrow">{dataLegivel}</span><span className="pc-papel">{proprioPaciente?'Meu cuidado':paciente.papel==='Familiar'?'Portal do familiar':'Portal do cuidador'}</span></div>
       <h1>Olá, {nome}!</h1><p>Veja o que está programado para hoje.</p>
       <div className="pc-paciente-atual"><span className="pc-paciente-avatar" aria-hidden="true"><Icone nome="person"/></span><div><small>{proprioPaciente?'Seu acompanhamento':'Paciente acompanhado'}</small><strong>{paciente.nome}</strong></div></div>
       {!podeRegistrar&&<p className="pc-permissao">Seu acesso é somente para consulta. A equipe pode ajustar suas permissões.</p>}
@@ -34,7 +34,7 @@ export default function InicioCuidador({usuario, paciente, rotinas, medicamentos
     <div className="pc-acoes-principais pc-acoes-novas">
       {podeVerMedicamentos&&<Acao icone="medication" cor="azul" titulo="Medicamentos" descricao="Horários e doses prescritas" estado={resumo.medicamentos?`${resumo.medicamentosPendentes} horário(s) sem registro`:'Sem horários hoje'} aoClicar={()=>abrirTela('medicamentos')}/>}
       <Acao icone="fitness_center" cor="celeste" titulo="Exercícios" descricao="Orientações da fisioterapeuta" estado={resumo.exercicios?`${resumo.exercicios} exercício(s) hoje`:'Sem exercícios hoje'} aoClicar={()=>abrirTela('exercicios')}/>
-      <Acao icone="fact_check" cor="verde" titulo="Check-in diário" descricao="Informe como foi o dia" estado={resumo.checkins?`${resumo.checkinsPendentes} rotina(s) sem check-in`:'Sem check-in programado'} aoClicar={()=>abrirTela('checkin')}/>
+      {podeRegistrar&&<Acao icone="fact_check" cor="verde" titulo="Check-in diário" descricao="Informe como foi o dia" estado={resumo.checkins?`${resumo.checkinsPendentes} rotina(s) sem check-in`:'Sem check-in programado'} aoClicar={()=>abrirTela('checkin')}/>}
       {podeVerHistorico&&<Acao icone="history" cor="neutro" titulo="Histórico" descricao="Consulte registros anteriores" aoClicar={()=>abrirTela('historico')}/>}
       {podeRegistrar&&<Acao icone="report" cor="alerta" titulo="Relatar um problema" descricao="Comunique uma ocorrência à equipe" aoClicar={()=>abrirTela('ocorrencia')}/>}
     </div>

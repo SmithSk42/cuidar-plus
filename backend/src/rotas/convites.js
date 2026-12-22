@@ -30,9 +30,9 @@ rotasConvites.get(base+'/convites',exigirAutenticacao,async(req,res,next)=>{try{
 }catch(e){next(e);}});
 rotasConvites.post(base+'/convites',exigirAutenticacao,async(req,res,next)=>{
   const pacienteId=idPositivo(req.params.pacienteId),nome=texto(req.body?.nome,100),papel=req.body?.papel,autorizadoPor=texto(req.body?.autorizado_por,100);
-  const modo=req.body?.modo==='Dispositivo'?'Dispositivo':'Conta';
+  const modo=req.body?.papel==='Familiar'?'Conta':req.body?.modo==='Dispositivo'?'Dispositivo':'Conta';
   const email=modo==='Conta'?emailValido(req.body?.email):`dispositivo-${randomBytes(18).toString('hex')}@cuidar.invalid`;
-  if(!pacienteId||!nome||!email||!['Paciente','Cuidador'].includes(papel)||!autorizadoPor||req.body?.confirmou_autorizacao!==true)return requisicaoInvalida(res,'Preencha o convidado e confirme a autorização de acesso.');
+  if(!pacienteId||!nome||!email||!['Paciente','Familiar'].includes(papel)||!autorizadoPor||req.body?.confirmou_autorizacao!==true)return requisicaoInvalida(res,'Preencha o convidado e confirme a autorização de acesso.');
   let conn;try{const origem=obterOrigemConvite(req);conn=await banco.getConnection();await conn.beginTransaction();await conn.execute('SELECT id FROM pacientes WHERE id=? AND fisioterapeuta_id=? FOR UPDATE',[pacienteId,req.usuario.id]);const p=await autorizar(conn,req);if(p?.status!=='Ativo'){await conn.rollback();return res.status(404).json({erro:'Paciente ativo não encontrado.'});}
     if(modo==='Conta'){const [duplicados]=await conn.execute("SELECT id FROM convites_cuidado WHERE paciente_id=? AND email=? AND papel=? AND usado_em IS NULL AND revogado_em IS NULL AND expira_em>NOW() LIMIT 1",[pacienteId,email,papel]);if(duplicados.length){await conn.rollback();return res.status(409).json({erro:'Já existe um convite pendente para este e-mail e papel.'});}}
     const t=novoCodigo();const [r]=await conn.execute(`INSERT INTO convites_cuidado(paciente_id,fisioterapeuta_id,nome_convidado,email,papel,token_hash,token_cifrado,autorizado_por,modo,expira_em) VALUES(?,?,?,?,?,?,?,?,?,DATE_ADD(NOW(),INTERVAL 48 HOUR))`,[pacienteId,req.usuario.id,nome,email,papel,t.hash,t.cifra,autorizadoPor,modo]);
@@ -51,12 +51,34 @@ rotasConvites.patch(base+'/convites/:id',exigirAutenticacao,async(req,res,next)=
 rotasConvites.patch(base+'/vinculos/:id',exigirAutenticacao,async(req,res,next)=>{let conn;try{
  const id=idPositivo(req.params.id);if(!id||req.body?.acao!=='revogar')return requisicaoInvalida(res,'Ação inválida.');
  conn=await banco.getConnection();await conn.beginTransaction();if(!await autorizar(conn,req)){await conn.rollback();return res.status(404).json({erro:'Paciente não encontrado.'});}
- const [rows]=await conn.execute('SELECT v.usuario_id,u.modo,u.email FROM vinculos_cuidado v JOIN usuarios_domiciliares u ON u.id=v.usuario_id WHERE v.id=? AND v.paciente_id=? FOR UPDATE',[id,req.params.pacienteId]);
+ const [rows]=await conn.execute('SELECT v.usuario_id,u.modo,u.email,u.equipe_paciente_id FROM vinculos_cuidado v JOIN usuarios_domiciliares u ON u.id=v.usuario_id WHERE v.id=? AND v.paciente_id=? FOR UPDATE',[id,req.params.pacienteId]);
  if(!rows.length){await conn.rollback();return res.status(404).json({erro:'Vínculo não encontrado.'});}
  await conn.execute("UPDATE vinculos_cuidado SET status='Revogado',revogado_em=NOW() WHERE id=?",[id]);
+ await conn.execute('UPDATE autorizacoes_acesso SET revogada_em=NOW() WHERE paciente_id=? AND usuario_domiciliar_id=? AND revogada_em IS NULL',[req.params.pacienteId,rows[0].usuario_id]);
  // Revogar convites pendentes correspondentes impede reativação acidental.
  await conn.execute('UPDATE convites_cuidado SET revogado_em=NOW(),token_cifrado=NULL WHERE paciente_id=? AND email=? AND usado_em IS NULL',[req.params.pacienteId,rows[0].email]);
+ if(rows[0].equipe_paciente_id)await conn.execute('UPDATE usuarios_domiciliares SET ativo=FALSE,versao_sessao=versao_sessao+1 WHERE id=?',[rows[0].usuario_id]);
  if(rows[0].modo==='Dispositivo')await conn.execute('UPDATE usuarios_domiciliares SET ativo=FALSE WHERE id=?',[rows[0].usuario_id]);
  await conn.commit();res.json({mensagem:'Acesso revogado.'});
 }catch(e){if(conn)await conn.rollback();next(e);}finally{conn?.release();}});
+rotasConvites.post(base+'/equipe',exigirAutenticacao,async(req,res,next)=>{
+ const email=emailValido(req.body?.email), senha=req.body?.senha;
+ if(!email||typeof senha!=='string'||senha.length<12||Buffer.byteLength(senha)>72||req.body.confirmou_autorizacao!==true||!texto(req.body.autorizado_por,100))return requisicaoInvalida(res,'Informe e-mail, senha de pelo menos 12 caracteres e autorização.');
+ let conn;try{conn=await banco.getConnection();await conn.beginTransaction();
+ await conn.execute('SELECT id FROM pacientes WHERE id=? AND fisioterapeuta_id=? FOR UPDATE',[req.params.pacienteId,req.usuario.id]);
+ const p=await autorizar(conn,req);if(p?.status!=='Ativo'){await conn.rollback();return res.status(404).json({erro:'Paciente ativo não encontrado.'});}
+ const [rows]=await conn.execute('SELECT id FROM usuarios_domiciliares WHERE equipe_paciente_id=? FOR UPDATE',[p.id]);
+ const hash=await require('bcryptjs').hash(senha,12);let id=rows[0]?.id;
+ if(id)await conn.execute('UPDATE usuarios_domiciliares SET email=?,senha_hash=?,ativo=TRUE,versao_sessao=versao_sessao+1 WHERE id=?',[email,hash,id]);
+ else {const [r]=await conn.execute("INSERT INTO usuarios_domiciliares(nome,email,senha_hash,equipe_paciente_id) VALUES('Equipe de cuidadores',?,?,?)",[email,hash,p.id]);id=r.insertId;}
+ await conn.execute("UPDATE autorizacoes_acesso a JOIN vinculos_cuidado v ON v.usuario_id=a.usuario_domiciliar_id AND v.paciente_id=a.paciente_id SET a.revogada_em=NOW() WHERE a.paciente_id=? AND v.papel='Cuidador' AND a.revogada_em IS NULL",[p.id]);
+ await conn.execute("UPDATE vinculos_cuidado SET status='Revogado',revogado_em=NOW() WHERE paciente_id=? AND papel='Cuidador' AND usuario_id<>?",[p.id,id]);
+ await conn.execute("UPDATE convites_cuidado SET revogado_em=NOW(),token_cifrado=NULL WHERE paciente_id=? AND papel='Cuidador' AND usado_em IS NULL",[p.id]);
+ await conn.execute("INSERT INTO vinculos_cuidado(usuario_id,paciente_id,papel,status,pode_registrar) VALUES(?,?,'Cuidador','Ativo',TRUE) ON DUPLICATE KEY UPDATE status='Ativo',revogado_em=NULL,pode_registrar=TRUE",[id,p.id]);
+ await conn.execute("INSERT INTO autorizacoes_acesso(paciente_id,usuario_domiciliar_id,registrado_por_fisioterapeuta_id,concedente_nome,fundamento) VALUES(?,?,?,?,?)",[p.id,id,req.usuario.id,req.body.autorizado_por,'Autorização da equipe de cuidadores confirmada pelo fisioterapeuta']);
+ await conn.execute("INSERT INTO auditoria_acessos(tipo_ator,ator_id,paciente_id,acao,recurso,recurso_id) VALUES('Fisioterapeuta',?,?,'Configurou equipe de cuidado','usuarios_domiciliares',?)",[req.usuario.id,p.id,String(id)]);
+ await conn.commit();res.json({mensagem:'Acesso da equipe configurado. Compartilhe as credenciais em privado.'});
+ }catch(e){if(conn)await conn.rollback();if(e.code==='ER_DUP_ENTRY')return res.status(409).json({erro:'E-mail já utilizado.'});next(e);}finally{conn?.release();}
+});
+
 module.exports={rotasConvites,hashToken};

@@ -4,6 +4,7 @@ import { obterDashboard } from '../servicos/dashboard.js';
 import { useNavigate } from 'react-router-dom';
 import MenuLateral from '../componentes/MenuLateral.jsx';
 import NovaRotinaModal from '../componentes/NovaRotinaModal.jsx';
+import ContatosAlertaModal from '../componentes/ContatosAlertaModal.jsx';
 import Icone from '../componentes/IconeDashboard.jsx';
 import './dashboard.css';
 
@@ -55,6 +56,7 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
   const [carregando,setCarregando] = useState(!visualizacao);
   const [busca,setBusca] = useState('');
   const [pagina,setPagina] = useState(1);
+  const [alertaContato,setAlertaContato] = useState(null);
   const [menuAberto,setMenuAberto] = useState(false);
   useEffect(()=>{
     if(visualizacao || !sessao?.token) {setDados(vazio);setCarregando(false);return;}
@@ -111,7 +113,7 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
             <div className="cd-lista-alertas">{dados.alertas.length?dados.alertas.map(a=><article className="cd-alerta" key={a.id}>
               <div className="cd-alerta-cabecalho"><span className="cd-selo-urgente">Urgente</span><time>{hora(a.criado_em,'Sem data')}</time></div>
               <h3>{a.nome}</h3><p className="cd-alerta-patologia">{a.patologia_principal}</p><p className="cd-alerta-descricao">{a.descricao}</p>
-              <div className="cd-alerta-acoes"><button type="button" onClick={()=>a.telefone_familiar?window.open(`https://wa.me/${a.telefone_familiar.replace(/\D/g,'')}`,'_blank','noopener,noreferrer'):acao('Contato da família')}>Verificar contato <Icone nome="arrow_forward"/></button><button type="button" onClick={()=>abrirPaciente(a.paciente_id)}>Abrir Acompanhamento<Icone nome="arrow_forward"/></button></div>
+              <div className="cd-alerta-acoes"><button type="button" onClick={()=>setAlertaContato(a)}>Verificar contato <Icone nome="arrow_forward"/></button><button type="button" onClick={()=>abrirPaciente(a.paciente_id)}>Abrir Acompanhamento<Icone nome="arrow_forward"/></button></div>
             </article>):<div className="cd-sem-dados"><Icone nome="verified"/><b>Nenhum alerta urgente</b><span>Os alertas clínicos pendentes aparecerão aqui.</span></div>}</div>
           </div>
           <div className="cd-pacientes">
@@ -126,6 +128,7 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
         {carregando&&<div className="cd-carregando" role="status">Carregando indicadores...</div>}
       </main>
     </div>
+    {alertaContato&&<ContatosAlertaModal alerta={alertaContato} token={sessao?.token} aoFechar={()=>setAlertaContato(null)}/>}
     <NovaRotinaModal aberto={isNovaRotinaModalOpen} token={sessao?.token} aoFechar={()=>setIsNovaRotinaModalOpen(false)} onSalvo={()=>setAtualizacao(x=>x+1)}/>
   </div>;
 }

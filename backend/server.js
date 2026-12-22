@@ -66,10 +66,12 @@ aplicacao.get('/api/saude', async (_req, res, next) => {
 
 aplicacao.post(['/api/login', '/api/cuidado/login'], limiteLogin);
 aplicacao.post(['/api/convites-profissionais/validar', '/api/convites-profissionais/cadastrar', '/api/cuidado/ativar', '/api/cuidado/convite-status'], limiteConvites);
+aplicacao.use('/api/recuperacao', require('./src/rotas/recuperacao'));
 aplicacao.use('/api', rotasAutenticacao);
 aplicacao.use('/api/convites-profissionais', rotasConvitesProfissionais);
 aplicacao.use('/api/dashboard', rotasDashboard);
 aplicacao.use('/api/pacientes', rotasPacientes);
+aplicacao.use('/api/identificacoes', require('./src/rotas/identificacoes'));
 aplicacao.use('/api/rotinas', rotasRotinas);
 aplicacao.use('/api/acompanhamento-clinico', rotasAcompanhamentoClinico);
 aplicacao.use('/api', rotasConvites);

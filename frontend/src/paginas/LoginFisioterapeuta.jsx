@@ -9,7 +9,6 @@ function Icone({ nome, className = '' }) {
 /** Entrada profissional. A autenticação é executada pelo PortalAutenticacao. */
 export default function LoginFisioterapeuta({ email, definirEmail, senha, definirSenha, aoEntrar, carregando, erro, mensagem }) {
   const [mostrarSenha, definirMostrarSenha] = useState(false);
-  const [lembrar, definirLembrar] = useState(false);
 
   return (
     <main className="cp-login">
@@ -47,7 +46,7 @@ export default function LoginFisioterapeuta({ email, definirEmail, senha, defini
             <div className="cp-login-campo"><Icone nome="mail" /><input id="cp-email" type="email" placeholder="ex: fisioterapeuta@clinica.com.br" autoComplete="username" maxLength={150} value={email} onChange={e=>definirEmail(e.target.value)} required /></div>
             <label htmlFor="cp-senha">Senha de Acesso</label>
             <div className="cp-login-campo"><Icone nome="lock" /><input id="cp-senha" type={mostrarSenha ? 'text' : 'password'} placeholder="Insira sua senha cadastrada" autoComplete="current-password" value={senha} onChange={e=>definirSenha(e.target.value)} required /><button type="button" aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={mostrarSenha} onClick={()=>definirMostrarSenha(!mostrarSenha)} className="cp-login-mostrar"><Icone nome={mostrarSenha ? 'visibility_off':'visibility'} /></button></div>
-            <div className="cp-login-opcoes"><label className="cp-login-lembrar"><input type="checkbox" checked={lembrar} onChange={e=>definirLembrar(e.target.checked)} /><span>Lembrar meu acesso</span></label><span className="cp-login-indisponivel" title="A recuperação de senha será implementada com o backend">Recuperação de senha em breve</span></div>
+            <div className="cp-login-opcoes"><a href="/recuperar-senha?perfil=profissional">Esqueci minha senha</a></div>
             <button className="cp-login-entrar" type="submit" disabled={carregando}><span>{carregando ? 'Entrando…':'Entrar na Plataforma'}</span><Icone nome="arrow_forward" /></button>
           </form>
           <div className="cp-login-ajuda"><Icone nome="info" /><span>O acesso é destinado a fisioterapeutas cadastrados. Solicite acesso à equipe responsável pelo Cuidar+.</span></div>

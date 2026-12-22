@@ -6,7 +6,7 @@ const { join } = require('node:path');
 const raiz = join(__dirname, '..');
 const rota = readFileSync(join(raiz, 'src/rotas/acompanhamento-clinico.js'), 'utf8');
 const servidor = readFileSync(join(raiz, 'server.js'), 'utf8');
-const sql = readFileSync(join(raiz, '../database/cuidar_plus_completo.sql'), 'utf8');
+const sql = readFileSync(join(raiz, '../database/cuida_mais.sql'), 'utf8');
 
 test('painel individual exige autenticação e filtra pelo fisioterapeuta', () => {
   assert.match(rota, /rotasAcompanhamentoClinico\.use\(exigirAutenticacao\)/);

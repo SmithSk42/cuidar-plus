@@ -41,7 +41,7 @@ teste('editor completo utiliza PUT com autorização, transação e versionament
  assert.match(rota,/await conexao\.commit\(\)/);
 });
 teste('banco consolidado possui relacionamentos de edição',()=>{
- const sql=ler('database/cuidar_plus_completo.sql');
+ const sql=ler('database/cuida_mais.sql');
  for(const t of ['rotinas','rotinas_itens','rotinas_medicamentos','medicamentos_pacientes','horarios_medicamentos','checkins','registros_medicamentos'])
   assert.match(sql,new RegExp(`CREATE TABLE ${t} \\(`));
 });

@@ -5,7 +5,7 @@ const path=require('node:path');
 const ler=(p)=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 test('rotinas e SQL concordam nas colunas do vínculo de medicamentos',()=>{
  const rota=ler('src/rotas/rotinas.js');
- const sql=fs.readFileSync(path.join(__dirname,'../../database/cuidar_plus_completo.sql'),'utf8');
+ const sql=fs.readFileSync(path.join(__dirname,'../../database/cuida_mais.sql'),'utf8');
  assert.match(sql,/CREATE TABLE rotinas_medicamentos \([\s\S]*?paciente_id INT NOT NULL/);
  assert.match(rota,/INSERT INTO rotinas_medicamentos\(rotina_id,medicamento_paciente_id,paciente_id\)/);
 });

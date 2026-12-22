@@ -6,6 +6,19 @@ const { idPositivo, texto, requisicaoInvalida } = require('../utilitarios/valida
 const rotasAcompanhamentoClinico = express.Router();
 rotasAcompanhamentoClinico.use(exigirAutenticacao);
 
+// Livro de frequência: consulta somente pacientes do profissional autenticado.
+rotasAcompanhamentoClinico.get('/:pacienteId/frequencia', async(req,res,next)=>{
+  const paciente=idPositivo(req.params.pacienteId);
+  if(!paciente)return requisicaoInvalida(res,'Paciente inválido.');
+  try{
+    const [p]=await banco.execute('SELECT id FROM pacientes WHERE id=? AND fisioterapeuta_id=?',[paciente,req.usuario.id]);
+    if(!p.length)return res.status(404).json({erro:'Paciente não encontrado.'});
+    const dados=await require('../services/frequencia').obterFrequencia(banco,paciente,req.query.inicio,req.query.fim);
+    if(!dados)return requisicaoInvalida(res,'Selecione até 31 dias, sem datas futuras.');
+    res.json(dados);
+  }catch(e){next(e);}
+});
+
 // Dados exclusivamente do paciente vinculado ao fisioterapeuta autenticado.
 // A consulta nao expõe anotacoes_restritas nem dados de outros profissionais.
 rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
@@ -26,7 +39,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     if (!pacientes.length) return res.status(404).json({ erro: 'Paciente não encontrado.' });
 
     const [rotinas] = await banco.execute(`
-      SELECT r.id, r.titulo, r.versao, r.rotina_origem_id, r.revisao, (SELECT motivo FROM rotinas_interrupcoes i WHERE i.rotina_id=r.id ORDER BY i.id DESC LIMIT 1) AS motivo_interrupcao, (SELECT observacoes FROM rotinas_interrupcoes i WHERE i.rotina_id=r.id ORDER BY i.id DESC LIMIT 1) AS observacoes_interrupcao, EXISTS(SELECT 1 FROM checkins c WHERE c.rotina_id=r.id) AS tem_checkins, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
+      SELECT r.id, r.titulo, r.versao, r.rotina_origem_id, r.revisao, (SELECT motivo FROM rotinas_interrupcoes i WHERE i.rotina_id=r.id ORDER BY i.id DESC LIMIT 1) AS motivo_interrupcao, (SELECT observacoes FROM rotinas_interrupcoes i WHERE i.rotina_id=r.id ORDER BY i.id DESC LIMIT 1) AS observacoes_interrupcao, EXISTS(SELECT 1 FROM checkins c WHERE c.rotina_id=r.id) AS tem_checkins, (r.data_inicio<CURDATE() OR EXISTS(SELECT 1 FROM checkins c WHERE c.rotina_id=r.id)) AS exige_nova_versao, CASE WHEN r.substituida_por IS NOT NULL THEN 'Substituida' WHEN r.status='Ativa' AND r.data_fim<CURDATE() THEN 'Concluida' ELSE r.status END AS status,
              DATE_FORMAT(r.data_inicio, '%Y-%m-%d') AS data_inicio,
              DATE_FORMAT(r.data_fim, '%Y-%m-%d') AS data_fim
       FROM rotinas r
@@ -36,8 +49,8 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     `, [pacienteId, req.usuario.id]);
 
     const [exercicios] = await banco.execute(`
-      SELECT r.id AS rotina_id, ri.id AS item_id, ri.exercicio_id, e.nome, e.descricao,
-             ri.series, ri.repeticoes, ri.observacoes, ri.dias_semana, ri.duracao_minutos
+      SELECT r.id AS rotina_id, ri.id AS item_id, ri.exercicio_id, e.nome, e.descricao,e.categoria,
+             ri.series, ri.repeticoes, ri.observacoes, ri.dias_semana, ri.duracao_minutos, ri.duracao_segundos
       FROM rotinas r
       JOIN rotinas_itens ri ON ri.rotina_id = r.id
       JOIN exercicios e ON e.id = ri.exercicio_id
@@ -63,7 +76,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
       SELECT c.id, c.rotina_id, r.titulo AS rotina_titulo, r.versao,
              DATE_FORMAT(c.data_registro, '%Y-%m-%d') AS data_registro,
              c.nivel_dor, c.observacoes_paciente, c.origem_registro, c.criado_em,
-             u.nome AS registrado_por,
+             COALESCE(c.autor_nome,CONCAT(u.nome,' (conta anterior)')) AS registrado_por,c.autor_telefone,
              COUNT(ci.rotina_item_id) AS itens_registrados,
              COALESCE(SUM(ci.concluido = TRUE), 0) AS itens_concluidos
       FROM checkins c
@@ -77,7 +90,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
 
     if(checkins.length){
       const ids=checkins.map(c=>c.id);
-      const [snapshots]=await banco.query(`SELECT checkin_id,rotina_item_id,snapshot_nome AS nome,snapshot_series AS series,snapshot_repeticoes AS repeticoes,snapshot_duracao_minutos AS duracao_minutos,snapshot_reconstituido,concluido,resultado FROM checkins_itens WHERE checkin_id IN (${ids.map(()=>'?').join(',')}) ORDER BY rotina_item_id`,ids);
+      const [snapshots]=await banco.query(`SELECT checkin_id,rotina_item_id,snapshot_nome AS nome,snapshot_series AS series,snapshot_repeticoes AS repeticoes,snapshot_duracao_minutos AS duracao_minutos,snapshot_duracao_segundos AS duracao_segundos,snapshot_reconstituido,concluido,resultado FROM checkins_itens WHERE checkin_id IN (${ids.map(()=>'?').join(',')}) ORDER BY rotina_item_id`,ids);
       for(const c of checkins)c.itens=snapshots.filter(i=>Number(i.checkin_id)===Number(c.id));
     }
     const [registrosMedicamentos] = await banco.execute(`
@@ -93,6 +106,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
       ORDER BY rm.data_programada DESC LIMIT 40
     `, [pacienteId, req.usuario.id]);
 
+    const [autoresMedicamentos]=await banco.execute(`SELECT rm.id,rm.autor_nome,rm.autor_telefone,rm.situacao,rm.criado_em,m.nome FROM registros_medicamentos rm JOIN pacientes p ON p.id=rm.paciente_id JOIN medicamentos_pacientes mp ON mp.id=rm.medicamento_paciente_id JOIN medicamentos m ON m.id=mp.medicamento_id WHERE p.id=? AND p.fisioterapeuta_id=? ORDER BY rm.criado_em DESC LIMIT 80`,[pacienteId,req.usuario.id]);
     const [alertas] = await banco.execute(`
       SELECT a.id, a.descricao, a.nivel_urgencia, a.status,
              a.criado_em, a.resolvido_em, a.ocorrencia_id
@@ -103,7 +117,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
 
     const [ocorrencias] = await banco.execute(`
       SELECT o.id,o.tipo,o.descricao,o.intensidade_dor,o.status,o.ocorrido_em,
-             u.nome AS registrado_por, o.gerada_por_alerta, o.descricao_analise, o.analisado_em,
+             COALESCE(o.autor_nome,CONCAT(u.nome,' (conta anterior)')) AS registrado_por,o.autor_telefone, o.gerada_por_alerta, o.descricao_analise, o.analisado_em,
              o.descricao_encerramento, o.encerrado_em
       FROM ocorrencias o
       JOIN pacientes p ON p.id=o.paciente_id
@@ -113,7 +127,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     `,[pacienteId,req.usuario.id]);
 
     const [correcoesCheckins] = await banco.execute(`
-      SELECT cc.id,cc.checkin_id,cc.motivo,cc.criado_em,u.nome AS responsavel,
+      SELECT cc.id,cc.checkin_id,cc.motivo,cc.criado_em,COALESCE(cc.autor_nome,u.nome) AS responsavel,cc.autor_telefone,
         JSON_EXTRACT(cc.dados_anteriores,'$.nivel_dor') AS dor_anterior,
         JSON_EXTRACT(cc.dados_novos,'$.nivel_dor') AS dor_atual
       FROM correcoes_checkins cc
@@ -126,7 +140,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
 
     const [correcoesMedicamentos] = await banco.execute(`
       SELECT cm.id,cm.motivo,cm.situacao_anterior,cm.situacao_nova,cm.criado_em,
-        m.nome AS medicamento,u.nome AS responsavel
+        m.nome AS medicamento,COALESCE(cm.autor_nome,u.nome) AS responsavel,cm.autor_telefone
       FROM correcoes_medicamentos cm
       JOIN registros_medicamentos rm ON rm.id=cm.registro_medicamento_id
       JOIN pacientes p ON p.id=rm.paciente_id
@@ -174,7 +188,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
       paciente: pacientes[0],
       rotinas: [...mapa.values()],
       checkins,
-      registros_medicamentos: registrosMedicamentos,
+      registros_medicamentos: registrosMedicamentos, autores_medicamentos: autoresMedicamentos,
       alertas,
       ocorrencias,
       correcoes_checkins: correcoesCheckins,

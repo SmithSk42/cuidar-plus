@@ -2,6 +2,15 @@ const express=require('express');
 const banco=require('../banco/conexao');
 const {exigirAutenticacao}=require('../intermediarios/autenticacao');
 const rotasDashboard=express.Router();rotasDashboard.use(exigirAutenticacao);
+const {obterContatosAlerta}=require('../services/contatos-alerta');
+rotasDashboard.get('/alertas/:id/contatos',async(req,res,next)=>{
+  if(!/^[1-9]\d{0,18}$/.test(req.params.id))return res.status(400).json({erro:'Alerta inválido.'});
+  try{
+    const contatos=await obterContatosAlerta(banco,req.params.id,req.usuario.id);
+    if(!contatos)return res.status(404).json({erro:'Alerta não encontrado.'});
+    res.json(contatos);
+  }catch(e){next(e);}
+});
 rotasDashboard.get('/',async(req,res,next)=>{
   const periodo=['hoje','7dias','mes'].includes(req.query.periodo)?req.query.periodo:'hoje';
   const dataInicial=periodo==='hoje'?'CURDATE()':periodo==='7dias'?'DATE_SUB(CURDATE(),INTERVAL 6 DAY)':"DATE_FORMAT(CURDATE(),'%Y-%m-01')";

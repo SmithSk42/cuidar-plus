@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const s=fs.readFileSync(path.join(__dirname,'../src/rotas/recuperacao.js'),'utf8');
+test('recuperação usa token aleatório, hash e expiração',()=>{assert.match(s,/randomBytes\(32\)/);assert.match(s,/createHash\('sha256'\)/);assert.match(s,/INTERVAL 30 MINUTE/);assert.match(s,/usado_em IS NULL AND expira_em>NOW\(\) FOR UPDATE/);});
+test('redefinição invalida sessões e registra auditoria',()=>{assert.match(s,/versao_sessao=versao_sessao\+1/);assert.match(s,/bcrypt.hash\(senha,12\)/);assert.match(s,/INSERT INTO auditoria_acessos/);});
+test('recuperação assistida verifica profissional e vínculo',()=>{assert.match(s,/exigirAutenticacao,limite/);assert.match(s,/bcrypt.compare\(senha,f.senha_hash\)/);assert.match(s,/p.fisioterapeuta_id=\?/);assert.match(s,/if\(equipe\)return res.json\(\{link\}\);await enviar\(u.email,link\)/);});
