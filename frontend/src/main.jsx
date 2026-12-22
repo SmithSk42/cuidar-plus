@@ -11,18 +11,20 @@ import { ProvedorSessaoDomiciliar } from './contextos/SessaoDomiciliar.jsx';
 import './index.css';
 
 // A rota inicial escolhe o portal; a autorização continua a cargo da API.
-function InicioAplicativo(){
+function destinoInicial(){
   try {
     const profissional=JSON.parse(sessionStorage.getItem('cuidar-fisioterapeuta-session'));
-    if(profissional?.token && profissional.usuario?.perfil==='fisioterapeuta') return <Navigate to="/dashboard" replace/>;
+    if(profissional?.token && profissional.usuario?.perfil==='fisioterapeuta') return '/dashboard';
   } catch { /* sessão indisponível */ }
   try {
-    if(localStorage.getItem(CHAVE_TOKEN_DOMICILIAR)) return <Navigate to="/cuidado" replace/>;
+    if(localStorage.getItem(CHAVE_TOKEN_DOMICILIAR)) return '/cuidado';
   } catch { /* armazenamento indisponível */ }
-  return <Navigate to="/dashboard" replace/>;
+  return '/dashboard';
 }
 
-function Aplicacao(){return <BrowserRouter><Routes>
+export function InicioAplicativo(){return <Navigate to={destinoInicial()} replace/>;}
+
+export function Aplicacao(){return <BrowserRouter><Routes>
   <Route path="/" element={<InicioAplicativo/>}/>
   <Route path="/cadastro-profissional" element={<CadastroProfissional/>}/>
   <Route path="/recuperar-senha" element={<RecuperarSenha/>}/>

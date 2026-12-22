@@ -50,7 +50,7 @@ export default function PerfilDomiciliar({ token, aoVoltar }) {
           {dados.usuario.modo === 'Dispositivo' && <Item titulo="Acesso" valor="Dispositivo compartilhado"/>}
         </dl>
         <p className="pc-perfil-aviso">
-          Este perfil é somente para consulta. Para corrigir seus dados, solicite a alteração ao fisioterapeuta responsável.
+          Este perfil é somente para consulta. Para corrigir o cadastro do paciente, procure o fisioterapeuta responsável. A recuperação de senha usa o e-mail de acesso da conta.
         </p>
       </section>
 

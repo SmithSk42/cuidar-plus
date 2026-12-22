@@ -6,7 +6,7 @@ const {verificarEstrutura}=require('../src/banco/verificar-estrutura');
    const resultado=await verificarEstrutura(banco);
    console.log(`Banco Cuidar+ compatível: ${resultado.tabelas} tabelas e ${resultado.views} views.`);
  } catch(erro) {
-   console.error('Estrutura incompatível:',erro.message);
+   console.error('Não foi possível validar o banco.',erro.message || erro.code || 'Conexão indisponível.');
    process.exitCode=1;
  } finally { await banco.end(); }
 })();

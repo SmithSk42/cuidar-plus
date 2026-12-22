@@ -1,7 +1,8 @@
 const express = require('express');
 const banco = require('../banco/conexao');
 const {exigirAutenticacao} = require('../intermediarios/autenticacao');
-const {idPositivo,texto,emailValido,dataValida,requisicaoInvalida} = require('../utilitarios/validacao');
+const {idPositivo,texto,emailValido,requisicaoInvalida} = require('../utilitarios/validacao');
+const {nascimentoValido,normalizarContato}=require('../utilitarios/cadastro-paciente');
 const rotasPacientes = express.Router();
 rotasPacientes.use(exigirAutenticacao);
 
@@ -16,14 +17,17 @@ rotasPacientes.get('/', async (req,res,next)=>{
 rotasPacientes.post('/',async(req,res,next)=>{
   const nome=texto(req.body?.nome,100),patologia=texto(req.body?.patologia_principal,100);
   const data=req.body?.data_nascimento;
-  const email=req.body?.email ? emailValido(req.body.email) : null;
-  if(!nome||!patologia||!dataValida(data)||data>new Date().toISOString().slice(0,10)|| (req.body?.email&&!email))
-    return requisicaoInvalida(res,'Informe nome, nascimento válido e patologia.');
-  const telefone=req.body?.telefone ? texto(req.body.telefone,20) : null;
-  const familiar=req.body?.nome_familiar ? texto(req.body.nome_familiar,100) : null;
-  const telFamiliar=req.body?.telefone_familiar ? texto(req.body.telefone_familiar,20) : null;
-  if((req.body?.telefone&&!telefone)||(req.body?.nome_familiar&&!familiar)||(req.body?.telefone_familiar&&!telFamiliar))
-    return requisicaoInvalida(res,'Contato informado inválido.');
+  const preenchido = v => v != null && (typeof v !== 'string' || v.trim() !== '');
+  if(!nome||!patologia) return requisicaoInvalida(res,'Informe o nome e a patologia principal.');
+  if(!nascimentoValido(data)) return requisicaoInvalida(res,'Informe uma data de nascimento válida, até hoje.');
+  const email=preenchido(req.body.email) ? emailValido(req.body.email) : null;
+  if(preenchido(req.body.email)&&!email) return requisicaoInvalida(res,'Confira o e-mail de contato do paciente.');
+  const telefone=normalizarContato(req.body.telefone);
+  const familiar=texto(req.body.nome_familiar,100);
+  const telFamiliar=normalizarContato(req.body.telefone_familiar);
+  if(preenchido(req.body.telefone)&&!telefone) return requisicaoInvalida(res,'Confira o telefone do paciente, incluindo o DDD.');
+  if(preenchido(req.body.telefone_familiar)&&!telFamiliar) return requisicaoInvalida(res,'Confira o telefone de emergência, incluindo o DDD.');
+  if(preenchido(req.body.nome_familiar)&&!familiar) return requisicaoInvalida(res,'Confira o nome do contato de emergência.');
   try {
     const [resultado]=await banco.execute(`INSERT INTO pacientes
       (fisioterapeuta_id,nome,data_nascimento,email,telefone,patologia_principal,nome_familiar,telefone_familiar)

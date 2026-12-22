@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
+const { revisaoCadastro } = require('../src/services/cadastro-paciente');
+const original = { id: 17, nome: 'Paciente de Teste', status: 'Ativo' };
+const headers = { 'if-match': '"' + revisaoCadastro(original) + '"' };
 
 function prepararRotasPerfil(opcoes = {}) {
   const eventos = [];
@@ -21,7 +24,8 @@ function prepararRotasPerfil(opcoes = {}) {
         return [[{ id: 9, nome: 'Fisioterapeuta', email: 'fisio@example.com', crefito: 'CREFITO-7/123-F' }]];
       }
       if (sql.includes('SELECT id,nome,DATE_FORMAT(data_nascimento')) {
-        return [[{ id: 17, nome: 'Paciente de Teste', status: 'Ativo', contasDomiciliares: [] }]];
+        if (sql.includes('FOR UPDATE') && opcoes.pacienteExiste === false) return [[]];
+        return [[{ ...original }]];
       }
       if (sql.includes('SELECT u.id AS usuario_id,u.nome,u.email,v.paciente_id')) {
         return [[
@@ -97,13 +101,13 @@ function prepararRotasPerfil(opcoes = {}) {
 test('alteração de paciente é limitada ao fisioterapeuta autenticado e auditada', async () => {
   const sim = prepararRotasPerfil();
   const resposta = await sim.chamar('patch', '/pacientes/:id', {
-    params: { id: '17' },
+    params: { id: '17' }, headers,
     usuario: { id: 9 },
     body: { nome: 'Paciente Atualizado' }
   });
 
   assert.equal(resposta.status, 200);
-  const buscaPaciente = sim.eventos.find(evento => evento.sql?.includes('SELECT id FROM pacientes'));
+  const buscaPaciente = sim.eventos.find(evento => evento.sql?.includes('FROM pacientes WHERE id=? AND fisioterapeuta_id=? FOR UPDATE'));
   assert.deepEqual(buscaPaciente.valores, [17, 9]);
   const atualizacao = sim.eventos.find(evento => evento.sql?.startsWith('UPDATE pacientes'));
   assert.deepEqual(atualizacao.valores, ['Paciente Atualizado', 17, 9]);
@@ -145,7 +149,7 @@ test('perfil profissional enumera todas as contas de paciente e familiares vincu
 test('fisioterapeuta não altera paciente de outro profissional', async () => {
   const sim = prepararRotasPerfil({ pacienteExiste: false });
   const resposta = await sim.chamar('patch', '/pacientes/:id', {
-    params: { id: '17' },
+    params: { id: '17' }, headers,
     usuario: { id: 9 },
     body: { nome: 'Tentativa' }
   });
@@ -155,39 +159,15 @@ test('fisioterapeuta não altera paciente de outro profissional', async () => {
   assert.ok(sim.eventos.some(evento => evento.transacao === 'rollback'));
 });
 
-test('edição de familiar exige vínculo Familiar ativo a paciente do profissional', async () => {
-  const sim = prepararRotasPerfil();
-  const resposta = await sim.chamar('patch', '/familiares/:id', {
-    params: { id: '31' },
-    usuario: { id: 9 },
-    body: { email: 'familiar@example.com' }
+for (const rota of ['/familiares/:id', '/pacientes/:id/contas/:contaId']) {
+  test('vínculo não autoriza editar login global em ' + rota, async () => {
+    const sim = prepararRotasPerfil();
+    assert.equal(sim.rotas.patch.get(rota)[0], sim.middlewareProfissional);
+    const r = await sim.chamar('patch',rota,{params:{id:'17',contaId:'45'},usuario:{id:9},body:{email:'conta@example.org'}});
+    assert.equal(r.status,403);
+    assert.equal(sim.eventos.length,0);
   });
-
-  assert.equal(resposta.status, 200);
-  const buscaFamiliar = sim.eventos.find(evento => evento.sql?.includes('SELECT p.id AS paciente_id'));
-  assert.deepEqual(buscaFamiliar.valores, [9, 31]);
-  assert.match(buscaFamiliar.sql, /v\.papel='Familiar' AND v\.status='Ativo'/);
-  const atualizacao = sim.eventos.find(evento => evento.sql?.startsWith('UPDATE usuarios_domiciliares'));
-  assert.deepEqual(atualizacao.valores, ['familiar@example.com', 31]);
-  assert.ok(sim.eventos.some(evento => evento.sql?.includes('versao_sessao=versao_sessao+1')));
-});
-
-test('edição de conta do paciente exige vínculo Paciente ativo e propriedade profissional', async () => {
-  const sim = prepararRotasPerfil();
-  const resposta = await sim.chamar('patch', '/pacientes/:id/contas/:contaId', {
-    params: { id: '17', contaId: '45' },
-    usuario: { id: 9 },
-    body: { email: 'paciente@example.com' }
-  });
-
-  assert.equal(resposta.status, 200);
-  const buscaConta = sim.eventos.find(evento => evento.sql?.includes('SELECT u.id AS usuario_id,p.id AS paciente_id'));
-  assert.deepEqual(buscaConta.valores, [9, 17, 45]);
-  assert.match(buscaConta.sql, /v\.papel='Paciente' AND v\.status='Ativo'/);
-  const atualizacao = sim.eventos.find(evento => evento.sql?.startsWith('UPDATE usuarios_domiciliares'));
-  assert.deepEqual(atualizacao.valores, ['paciente@example.com', 45]);
-  assert.ok(sim.eventos.some(evento => evento.sql?.includes('versao_sessao=versao_sessao+1')));
-});
+}
 
 test('familiares e pacientes autenticados só podem consultar o próprio perfil', async () => {
   const sim = prepararRotasPerfil();
@@ -221,11 +201,50 @@ test('perfil domiciliar retorna somente a conta e os vínculos do usuário auten
 test('payload não pode escolher campos de autorização ou campos não editáveis', async () => {
   const sim = prepararRotasPerfil();
   const resposta = await sim.chamar('patch', '/pacientes/:id', {
-    params: { id: '17' },
+    params: { id: '17' }, headers,
     usuario: { id: 9 },
     body: { fisioterapeuta_id: 10, nome: 'Paciente' }
   });
 
   assert.equal(resposta.status, 400);
   assert.equal(sim.eventos.length, 0);
+});
+
+test('edição concorrente, revisão ausente e objeto de leitura não geram UPDATE', async () => {
+  for (const [cabecalho,body,status] of [
+    [{},{nome:'Outro nome'},428],
+    [{'if-match':'"outra"'},{nome:'Outro nome'},409],
+    [headers,{...original,contasDomiciliares:[]},400],
+    [headers,{status:'Alta'},400],
+    [headers,{telefone:'abc'},400],
+    [headers,{telefone_familiar:'7'},400],
+    [headers,{patologia_principal:'Nova patologia'},400],
+    [headers,{data_nascimento:'2099-01-01'},400],
+    [headers,{nome:original.nome},200]
+  ]) {
+    const sim=prepararRotasPerfil();
+    const r=await sim.chamar('patch','/pacientes/:id',{params:{id:'17'},usuario:{id:9},headers:cabecalho,body});
+    assert.equal(r.status,status);
+    assert.ok(!sim.eventos.some(e=>e.sql?.startsWith('UPDATE ')));
+  }
+});
+
+test('auditoria do cadastro registra apenas os dados alterados',async()=>{
+  const sim=prepararRotasPerfil();
+  const r=await sim.chamar('patch','/pacientes/:id',{params:{id:'17'},usuario:{id:9},headers,body:{nome:'Nome corrigido'}});
+  assert.equal(r.status,200);
+  const evento=sim.eventos.find(e=>e.sql?.includes('INSERT INTO auditoria_identificacoes'));
+  assert.deepEqual(JSON.parse(evento.valores.at(-2)),{nome:original.nome});
+  assert.deepEqual(JSON.parse(evento.valores.at(-1)),{nome:'Nome corrigido'});
+});
+
+test('status exige confirmação e motivo, e a edição genérica não altera o login',async()=>{
+  const sim=prepararRotasPerfil();
+  for(const body of [{status:'Alta'},{status:'Alta',confirmado:true,motivo:'curto'},{status:'Alta',motivo:'fim do atendimento'}]){
+    const r=await sim.chamar('patch','/pacientes/:id/situacao',{params:{id:'17'},usuario:{id:9},headers,body});
+    assert.equal(r.status,400);
+  }
+  const r=await sim.chamar('patch','/fisioterapeuta',{usuario:{id:9},body:{email:'outro@example.org'}});
+  assert.equal(r.status,400);
+  assert.equal(sim.eventos.length,0);
 });

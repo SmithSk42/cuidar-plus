@@ -45,3 +45,8 @@
 .pc-perfil-vinculos li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:#f4f8f8}
 .pc-perfil-vinculos small{font-weight:700;color:#00685f}
 @media(max-width:520px){.pc-perfil-lista{grid-template-columns:1fr}}
+.perfil-acoes{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.perfil-situacao,.perfil-registro>.perfil-voltar,.perfil-registro>.perfil-mensagem{margin-top:14px}
+.perfil-campo input[readonly]{background:#f1f6f6}
+.perfil-botao:disabled{cursor:not-allowed}
+.perfil-registro,.perfil-nota,.perfil-formulario{min-width:0;overflow-wrap:anywhere}

@@ -1,0 +1,5 @@
+OK | React, serialização, HTTP, JWT, gravação, nova leitura e auditoria
+OK | Segunda aba, escopo profissional, contas isoladas, cadastro e conflito de e-mail
+OK | Falha de auditoria reverte a transação inteira
+OK | Pausa, frequência, suspensão anterior e retorno sem religar rotinas
+OK | Alta, retorno, preservação do histórico e do vínculo com outro paciente

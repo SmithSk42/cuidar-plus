@@ -26,7 +26,7 @@ rotasConvites.get(base+'/convites',exigirAutenticacao,async(req,res,next)=>{try{
     if(c.papel==='Cuidador'&&nome===normalizarNome(paciente.nome_familiar))return paciente.telefone_familiar;
     return null;
   };
-  res.json({login:origem+'/cuidado',convites:convites.map(({token_cifrado,email,...c})=>{const codigo=c.status==='Pendente'&&token_cifrado?decifrar(token_cifrado):null;return {...c,telefone:c.status==='Pendente'?telefoneConvidado(c):null,email:c.modo==='Conta'?email:null,link:codigo?origem+'/cuidado#convite='+codigo:null};}),vinculos:vinculos.map(v=>({...v,email:v.modo==='Conta'?v.email:null}))});
+  res.json({situacaoPaciente:paciente.status,login:origem+'/cuidado',convites:convites.map(({token_cifrado,email,...c})=>{const codigo=paciente.status==='Ativo'&&c.status==='Pendente'&&token_cifrado?decifrar(token_cifrado):null;return {...c,telefone:c.status==='Pendente'?telefoneConvidado(c):null,email:c.modo==='Conta'?email:null,link:codigo?origem+'/cuidado#convite='+codigo:null};}),vinculos:vinculos.map(v=>({...v,email:v.modo==='Conta'?v.email:null}))});
 }catch(e){next(e);}});
 rotasConvites.post(base+'/convites',exigirAutenticacao,async(req,res,next)=>{
   const pacienteId=idPositivo(req.params.pacienteId),nome=texto(req.body?.nome,100),papel=req.body?.papel,autorizadoPor=texto(req.body?.autorizado_por,100);

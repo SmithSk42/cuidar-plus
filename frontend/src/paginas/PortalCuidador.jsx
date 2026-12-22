@@ -71,14 +71,15 @@ export default function PortalCuidador(){
     let ativo=true;
     (async()=>{try{await carregar(sessao.token,()=>ativo);}catch(e){if(ativo){setFalhaCarga(true);if(e.status===401){encerrarSessao();}setErro({message:e.message,codigo:e.codigo});}}finally{if(ativo)setIniciando(false);}})();
     return()=>{ativo=false;};
-  },[sessao?.token,carregar]);
+  },[sessao?.token,carregar,encerrarSessao]);
   useEffect(()=>{setHistorico(null);setHistoricoPaciente(null);setDescricaoOcorrencia('');setDorOcorrencia(null);setTipoOcorrencia('Dor');setMedModal(null);setCorrecao(null);setFormCorrecao(null);setIdentificacao(null);},[pacienteId]);
   const podeConsultarHistorico=Boolean(pacientes.find(p=>Number(p.id)===Number(pacienteId))?.pode_ver_evolucao);
   useEffect(()=>{
     if(!sessao?.token||!pacienteId||tela!=='historico'||!podeConsultarHistorico)return;
     let ativo=true;
     carregarHistorico(sessao.token,pacienteId).catch(e=>{if(ativo)setErro({message:e.message,codigo:e.codigo});});
-    return()=>{ativo=false;requisicaoHistorico.current++;};
+    const pedido = requisicaoHistorico.current;
+    return()=>{ativo=false; if(pedido === requisicaoHistorico.current) requisicaoHistorico.current = pedido+1;};
   },[sessao?.token,pacienteId,tela,carregarHistorico,podeConsultarHistorico]);
 
   useAtualizacaoVisivel(async ativo=>{try{await carregar(sessao.token,ativo);}catch(e){if(e.status===401&&ativo())encerrarSessao();}},Boolean(sessao?.token)&&estadoSessao==='conectado'&&!carregando&&!medModal&&!correcao,15000,[sessao?.token,tela]);
@@ -86,7 +87,7 @@ export default function PortalCuidador(){
   const paciente=pacientes.find(p=>Number(p.id)===Number(pacienteId));
   const suasRotinas=useMemo(()=>rotinas.filter(r=>Number(r.paciente_id)===Number(pacienteId)),[rotinas,pacienteId]);
   const rotina=suasRotinas.find(r=>Number(r.rotina_id)===Number(rotinaId)||Number(r.rotina_origem_id)===Number(rotinaId))||suasRotinas[0];
-  useEffect(()=>{if(rotina&&Number(rotinaId)!==Number(rotina.rotina_origem_id||rotina.rotina_id))setRotinaId(rotina.rotina_origem_id||rotina.rotina_id);},[rotina?.rotina_id,rotina?.rotina_origem_id,rotinaId]);
+  useEffect(()=>{if(rotina&&Number(rotinaId)!==Number(rotina.rotina_origem_id||rotina.rotina_id))setRotinaId(rotina.rotina_origem_id||rotina.rotina_id);},[rotina,rotinaId]);
   const meds=useMemo(()=>{const mapa=new Map();for(const r of suasRotinas)for(const m of r.medicamentos||[])mapa.set(m.horario_id,m);return [...mapa.values()].sort((a,b)=>hora(a.horario).localeCompare(hora(b.horario)));},[suasRotinas]);
   const podeRegistrar=paciente?.papel!=='Familiar'&&Boolean(paciente?.pode_registrar);
   const podeVerMedicamentos=Boolean(paciente?.pode_ver_medicamentos);

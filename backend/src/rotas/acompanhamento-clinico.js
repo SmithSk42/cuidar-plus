@@ -49,7 +49,7 @@ rotasAcompanhamentoClinico.get('/:pacienteId', async (req, res, next) => {
     `, [pacienteId, req.usuario.id]);
 
     const [exercicios] = await banco.execute(`
-      SELECT r.id AS rotina_id, ri.id AS item_id, ri.exercicio_id, e.nome, e.descricao,e.categoria,
+      SELECT r.id AS rotina_id, ri.id AS item_id, ri.exercicio_id, e.exercicio_origem_id, e.nome, e.descricao,e.categoria,
              ri.series, ri.repeticoes, ri.observacoes, ri.dias_semana, ri.duracao_minutos, ri.duracao_segundos
       FROM rotinas r
       JOIN rotinas_itens ri ON ri.rotina_id = r.id
