@@ -1,5 +1,5 @@
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_URL = ''; // Mesma origem: proxy /api do Vite.
 
 export async function apiRequest(caminho, opcoes = {}) {
   const { token, ...opcoesRequisicao } = opcoes;

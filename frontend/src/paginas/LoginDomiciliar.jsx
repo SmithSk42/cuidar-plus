@@ -1,3 +1,4 @@
+import Icone from '../componentes/IconeCuidador.jsx';
 import { useState } from 'react';
 
 export default function LoginDomiciliar({ email, aoAlterarEmail, senha, aoAlterarSenha, aoEnviar,
@@ -15,7 +16,7 @@ export default function LoginDomiciliar({ email, aoAlterarEmail, senha, aoAltera
         onChange={e => aoAlterarSenha(e.target.value)} />
       <button className="pc-olhinho" type="button" aria-label={exibirSenha ? 'Ocultar senha' : 'Mostrar senha'}
         aria-pressed={exibirSenha} onClick={() => definirExibirSenha(valor => !valor)}>
-        <span className="material-symbols-outlined" aria-hidden="true">{exibirSenha ? 'visibility_off' : 'visibility'}</span>
+        <Icone nome={exibirSenha ? 'visibility_off' : 'visibility'}/>
       </button>
     </div>
     {erro && <div className="pc-erro" role="alert">{erro.message}</div>}
