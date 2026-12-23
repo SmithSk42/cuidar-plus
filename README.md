@@ -65,7 +65,7 @@ O script de instalação limpa já contém a estrutura necessária para o sistem
 
 ## 4. Configurar o backend
 
-Na raiz do projeto, copie o arquivo de exemplo.
+Na raiz do projeto, copie o arquivo [backend/.env.example](backend/.env.example) para `backend/.env`. O exemplo não contém senhas ou chaves prontas; cada instalação deve utilizar suas próprias credenciais.
 
 **Windows — PowerShell:**
 
@@ -100,8 +100,17 @@ BANCO_NOME=cuidar_plus
 
 SEGREDO_JWT=
 SEGREDO_CONVITES=
+
+# SMTP opcional — deixe as credenciais vazias para o teste local
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
 ```
 
+- Mantenha as duas origens como `http://localhost:5173` para executar e testar no próprio computador.
 - Em `BANCO_SENHA`, informe a senha do seu MySQL. Ajuste o usuário se não utilizar root.
 - Em `SEGREDO_JWT` e `SEGREDO_CONVITES`, cole as duas chaves diferentes geradas anteriormente.
 - Preserve as chaves se estiver atualizando uma instalação existente.
@@ -144,7 +153,7 @@ Acesse o sistema:
 
 **[http://localhost:5173](http://localhost:5173)**
 
-O Vite já encaminha as requisições para a API local. Não é necessário configurar uma URL separada no frontend.
+O Vite já encaminha as requisições para a API local. Não é necessário configurar uma URL separada no frontend nem expor o sistema à internet para a avaliação.
 
 Mantenha o MySQL e os dois terminais em execução.
 
@@ -223,37 +232,7 @@ Quando o relato atende aos critérios de geração de alerta, o fisioterapeuta p
 
 O acesso familiar permite consultar as informações autorizadas. Os registros anteriores são preservados conforme as regras de versionamento e auditoria do sistema.
 
-## 8. Acesso pela internet com Cloudflare Tunnel (opcional)
-
-Para testar o sistema em outro computador ou celular conectado a uma rede diferente, é possível utilizar um túnel temporário do Cloudflare.
-
-1. Instale o [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
-2. Mantenha o MySQL, o backend e o frontend funcionando.
-3. Abra um novo terminal e execute:
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:5173
-```
-
-4. Copie o endereço HTTPS exibido pelo cloudflared.
-5. No arquivo `backend/.env`, ajuste a origem pública, substituindo o endereço de exemplo pelo endereço real gerado:
-
-```dotenv
-ORIGEM_FRONTEND=http://localhost:5173
-ORIGEM_PUBLICA_FRONTEND=https://seu-tunel.trycloudflare.com
-```
-
-6. Reinicie o backend (`Ctrl+C` e depois `npm start` na pasta backend).
-7. Abra a URL pública no navegador e verifique se a aplicação carrega.
-8. Gere novos convites para que os links utilizem a origem pública atual.
-
-Não é necessário criar um túnel separado para a porta 3000: o frontend encaminha as requisições da API.
-
-O endereço do Quick Tunnel é temporário. Se deixar de funcionar, mantenha os serviços locais ativos, gere outro túnel e atualize a origem pública. Para voltar ao teste exclusivamente local, restaure `ORIGEM_PUBLICA_FRONTEND=http://localhost:5173` e reinicie o backend.
-
-Utilize o túnel apenas para demonstração com dados fictícios. Encerre-o ao terminar.
-
-## 9. Testes automatizados
+## 8. Testes automatizados
 
 Com as dependências instaladas:
 
@@ -273,17 +252,16 @@ npm run lint
 npm run build
 ```
 
-## 10. Problemas comuns
+## 9. Problemas comuns
 
 | Problema | Solução |
 | --- | --- |
 | Vite não encontrado | Execute `npm ci` na pasta frontend e aguarde a instalação terminar. |
 | Erro de permissão EPERM no Windows | Pare os processos da aplicação que usam as dependências e tente novamente. Se necessário, reinicie o computador. |
+| Erro de chave de autenticação | Confira se as duas chaves foram preenchidas no backend/.env. |
 | Erro de conexão com MySQL | Confira se o serviço está iniciado e verifique o usuário, a senha e o nome do banco no backend/.env. |
 | Tabela ou coluna ausente | Execute `npm run verificar:banco` na pasta backend. Não recrie o banco se houver dados a preservar. |
 | Frontend sem comunicação com a API | Confirme se http://localhost:3000/api/saude responde e se os dois servidores estão ativos. |
-| Convite abre localhost em outro dispositivo | Configure a origem pública do Cloudflare e gere outro convite. |
-| Domínio do Cloudflare não encontrado | Gere um novo túnel e atualize a origem pública no backend. |
 
 ---
 
