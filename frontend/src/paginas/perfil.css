@@ -1,0 +1,52 @@
+.perfil-profissional{min-height:100vh;background:#f7f9ff;color:#172b36;font:15px/1.5 Inter,sans-serif}
+.perfil-cabecalho{min-height:64px;padding:12px clamp(16px,5vw,56px);display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-bottom:1px solid #e1e9ed}
+.perfil-voltar,.perfil-marca{display:inline-flex;align-items:center;gap:8px;color:#00685f;text-decoration:none;font-weight:700}
+.perfil-voltar{padding:9px 12px;border-radius:10px;background:#e8f5f2}
+.perfil-voltar .cd-icone,.perfil-marca .cd-icone{width:19px;height:19px}
+.perfil-voltar .cd-icone{transform:rotate(180deg)}
+.perfil-conteudo{width:min(100% - 32px,920px);margin:0 auto;padding:32px 0 64px;display:grid;gap:20px}
+.perfil-titulo{display:grid;gap:7px}
+.perfil-titulo h1{margin:0;font-size:clamp(25px,4vw,34px);line-height:1.2}
+.perfil-titulo p,.perfil-nota,.perfil-nota-geral,.perfil-vazio,.perfil-estado{margin:0;color:#526570}
+.perfil-eyebrow{font-size:11px;font-weight:800;letter-spacing:.08em;color:#00685f}
+.perfil-secao{padding:20px;background:#fff;border:1px solid #e3eaed;border-radius:16px;box-shadow:0 4px 18px #173a4308;display:grid;gap:16px}
+.perfil-secao h2{margin:0;display:flex;align-items:center;gap:9px;font-size:19px}
+.perfil-secao h2 .cd-icone{width:22px;height:22px;color:#00685f}
+.perfil-formulario{display:grid;gap:15px}
+.perfil-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.perfil-campo{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:700;color:#354b55}
+.perfil-ajuda-campo{font-size:11px;font-weight:400;color:#526570}
+.perfil-campo input,.perfil-campo select,.perfil-campo textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid #cad7dc;border-radius:10px;background:#fff;color:#172b36;font:inherit;font-weight:400}
+.perfil-campo textarea{resize:vertical}
+.perfil-campo input:focus-visible,.perfil-campo select:focus-visible,.perfil-campo textarea:focus-visible,.perfil-profissional button:focus-visible,.perfil-profissional a:focus-visible{outline:3px solid #35b6a6;outline-offset:2px}
+.perfil-botao{justify-self:start;min-height:44px;padding:10px 16px;border:0;border-radius:10px;background:#00685f;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.perfil-botao:disabled{opacity:.55;cursor:wait}
+.perfil-registro{padding:0 14px;border:1px solid #e1e9ed;border-radius:12px;background:#fff}
+.perfil-registro summary{min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:800}
+.perfil-registro summary span{color:#60727c;font-size:12px;font-weight:600;text-align:right}
+.perfil-registro[open]{padding-bottom:16px}
+.perfil-registro .perfil-familiares{margin-top:20px;display:grid;gap:10px}
+.perfil-familiares h3{margin:0;font-size:15px}
+.perfil-registro-secundario{background:#f8fbfc}
+.perfil-mensagem{padding:12px 14px;border-radius:10px;font-weight:700}
+.perfil-mensagem.erro{background:#fff0ef;color:#9a2c2c}
+.perfil-mensagem.sucesso{background:#e4f9ef;color:#006044}
+.perfil-nota,.perfil-nota-geral{font-size:13px}
+.perfil-nota-geral{padding:12px 14px;border-radius:10px;background:#eef5f7}
+@media(max-width:620px){.perfil-conteudo{padding-top:22px}.perfil-grade{grid-template-columns:1fr}.perfil-secao{padding:16px}.perfil-registro summary{align-items:flex-start;flex-direction:column;justify-content:center;gap:2px}.perfil-registro summary span{text-align:left}}
+
+.pc-perfil-pagina{gap:16px}
+.pc-perfil-lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;margin:0}
+.pc-perfil-item{padding:11px 0;border-bottom:1px solid #e7eeee;min-width:0}
+.pc-perfil-item dt{font-size:12px;font-weight:700;color:#617580}
+.pc-perfil-item dd{margin:3px 0 0;overflow-wrap:anywhere;font-weight:600;color:#172b36}
+.pc-perfil-aviso{font-size:13px!important;background:#eef7f6;padding:12px;border-radius:10px}
+.pc-perfil-vinculos{padding:0;margin:0;list-style:none;display:grid;gap:8px}
+.pc-perfil-vinculos li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:#f4f8f8}
+.pc-perfil-vinculos small{font-weight:700;color:#00685f}
+@media(max-width:520px){.pc-perfil-lista{grid-template-columns:1fr}}
+.perfil-acoes{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.perfil-situacao,.perfil-registro>.perfil-voltar,.perfil-registro>.perfil-mensagem{margin-top:14px}
+.perfil-campo input[readonly]{background:#f1f6f6}
+.perfil-botao:disabled{cursor:not-allowed}
+.perfil-registro,.perfil-nota,.perfil-formulario{min-width:0;overflow-wrap:anywhere}
