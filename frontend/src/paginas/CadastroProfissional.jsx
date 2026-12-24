@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -29,7 +30,7 @@ function CadastroPorConvite({ token }) {
     if (!valido) return;
     apiRequest('/api/convites-profissionais/validar', { method: 'POST', body: { token }, signal: controlador.signal })
       .then(resposta => { if (ativo) { definirEmailVinculado(resposta.email_vinculado ?? Boolean(resposta.email)); definirDados(d => ({ ...d, email: resposta.email ?? '' })); definirEstado('pronto'); } })
-      .catch(e => { if (ativo) { definirEstado('invalido'); definirErro(e.message); } });
+      .catch(e => { if (ativo) { definirEstado('invalido'); definirErro(mensagemComSuporte(e)); } });
     return () => { ativo = false; controlador.abort(); };
   }, [token, valido]);
 
@@ -58,7 +59,7 @@ function CadastroPorConvite({ token }) {
       window.history.replaceState(window.history.state, '', '/cadastro-profissional');
       definirEstado('concluido');
     } catch (e) {
-      definirErro(e.message);
+      definirErro(mensagemComSuporte(e));
       if (e.status === 410) definirEstado('invalido');
     } finally { definirEnviando(false); }
   }
@@ -105,7 +106,6 @@ function CadastroPorConvite({ token }) {
         {estado === 'invalido' && <div className="cp-login-ajuda"><Icone nome="info"/><span>Se necessário, solicite um novo convite à equipe responsável.</span></div>}
         {estado !== 'concluido' && <div className="cp-login-acesso-paciente">Já possui uma conta? <Link to="/login">Entrar na plataforma <Icone nome="arrow_forward"/></Link></div>}
       </div>
-      <footer className="cp-login-rodape">© {new Date().getFullYear()} Cuidar+ · Seus dados devem ser tratados com privacidade.</footer>
     </section>
   </main>;
 }

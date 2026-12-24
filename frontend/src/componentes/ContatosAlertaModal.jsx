@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import {useEffect,useRef,useState} from 'react';
 import {obterContatosAlerta} from '../servicos/dashboard.js';
 import Icone from './IconeDashboard.jsx';
@@ -14,7 +15,7 @@ export default function ContatosAlertaModal({alerta,token,aoFechar}) {
   const dialogo=useRef(null);
   const [dados,setDados]=useState(null),[erro,setErro]=useState(''),[tentativa,setTentativa]=useState(0);
   useEffect(()=>{const d=dialogo.current;d.showModal();return ()=>{if(d.open)d.close();};},[]);
-  useEffect(()=>{let ativo=true;obterContatosAlerta(token,alerta.id).then(d=>{if(ativo)setDados(d);}).catch(e=>{if(ativo)setErro(e.message);});return ()=>{ativo=false;};},[token,alerta.id,tentativa]);
+  useEffect(()=>{let ativo=true;obterContatosAlerta(token,alerta.id).then(d=>{if(ativo)setDados(d);}).catch(e=>{if(ativo)setErro(mensagemComSuporte(e));});return ()=>{ativo=false;};},[token,alerta.id,tentativa]);
   return <dialog ref={dialogo} className="cd-contato-modal" aria-labelledby="cd-contato-titulo" onCancel={e=>{e.preventDefault();aoFechar();}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)aoFechar();}}}>
     <header><div><h2 id="cd-contato-titulo">Contatos de cuidado</h2><p>{dados?.paciente||alerta.nome}</p></div><button type="button" aria-label="Fechar contatos" onClick={aoFechar}>×</button></header>
     {erro?<div role="alert" className="cd-contato-vazio">{erro} <button type="button" onClick={()=>{setErro('');setTentativa(t=>t+1);}}>Tentar novamente</button></div>:!dados?<p role="status" className="cd-contato-vazio">Carregando contatos...</p>:<div className="cd-contato-corpo">

@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import {useEffect,useState} from 'react';
 import {apiRequest} from '../servicos/api.js';
 import './livro-frequencia.css';
@@ -19,7 +20,7 @@ export default function LivroFrequencia({pacienteId,token,familiar=false}){
     let ativo=true;const ctrl=new AbortController();
     const parametros=new URLSearchParams({...consulta,...(familiar?{paciente_id:String(pacienteId)}:{})});
     const rota=familiar?'/api/cuidado/frequencia':`/api/acompanhamento-clinico/${pacienteId}/frequencia`;
-    apiRequest(`${rota}?${parametros}`,{token,signal:ctrl.signal}).then(d=>{if(ativo)setResultado({chave,dados:d});}).catch(e=>{if(ativo)setResultado({chave,erro:e.message});});
+    apiRequest(`${rota}?${parametros}`,{token,signal:ctrl.signal}).then(d=>{if(ativo)setResultado({chave,dados:d});}).catch(e=>{if(ativo)setResultado({chave,erro:mensagemComSuporte(e)});});
     return()=>{ativo=false;ctrl.abort();};
   },[pacienteId,token,familiar,consulta,chave]);
   function buscar(e){e.preventDefault();if(!periodo.inicio||!periodo.fim||periodo.inicio>periodo.fim||(Date.parse(periodo.fim)-Date.parse(periodo.inicio))/86400000>30||periodo.fim>dataLocal(new Date())){setErroValidacao('Escolha um período válido de até 31 dias, sem datas futuras.');return;}setErroValidacao('');setConsulta({...periodo});setTentativa(n=>n+1);}

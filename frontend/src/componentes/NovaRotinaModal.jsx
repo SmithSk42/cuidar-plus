@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {apiRequest} from '../servicos/api.js';
 import Modal from './Modal.jsx';
@@ -61,7 +62,7 @@ function EditorRotina({aberto,aoFechar,token,pacienteInicial=null,onSalvo,rotina
         const alvo=ativos.find(x=>Number(x.id)===Number(pacienteInicial));
         if(alvo)setPacienteId(String(alvo.id));else setErro('O paciente selecionado não está disponível para novas prescrições.');
       }
-    }).catch(e=>{if(ativo){setErro(e.message);setFalhaCarga(true);}}).finally(()=>{if(ativo)setCarregando(false);});
+    }).catch(e=>{if(ativo){setErro(mensagemComSuporte(e));setFalhaCarga(true);}}).finally(()=>{if(ativo)setCarregando(false);});
     return()=>{ativo=false;};
   },[aberto,token,pacienteInicial,rotinaEdicao,tentativa]);
   useEffect(()=>{if(!problema?.id)return;const el=painelItens.current?.querySelector(`[data-item-id="${problema.id}"]`);if(el){el.scrollIntoView({block:'nearest'});el.querySelector(problema.campo?`[data-campo="${problema.campo}"]`:'input,button,textarea')?.focus({preventScroll:true});}},[problema,secao]);
@@ -87,7 +88,7 @@ function EditorRotina({aberto,aoFechar,token,pacienteInicial=null,onSalvo,rotina
         limparErro();
       }else if(!novo.edicao)adicionar(item.id,secao);
       setNovo(null);setBusca('');
-    }catch(e){setErroCatalogo(e.message);}finally{setCadastrando(false);}
+    }catch(e){setErroCatalogo(mensagemComSuporte(e));}finally{setCadastrando(false);}
   }
   async function salvar(evento){
     evento.preventDefault();if(travado||carregando||falhaCarga)return;setErro('');setProblema(null);
@@ -95,7 +96,7 @@ function EditorRotina({aberto,aoFechar,token,pacienteInicial=null,onSalvo,rotina
     if(falha){setErro(falha.mensagem);if(falha.secao)mudarAba(falha.secao);setProblema(falha);if(!falha.id)requestAnimationFrame(()=>focoErro.current?.focus());return;}
     setSalvando(true);
     try{const resposta=await apiRequest(rotinaEdicao?`/api/rotinas/${rotinaEdicao.id}`:'/api/rotinas',{method:rotinaEdicao?'PUT':'POST',token,body:montarPayload(form,pacienteId,confirmou,rotinaEdicao)});onSalvo?.(Number(pacienteId),resposta.id);if(embutido){setForm(estadoInicial());setConfirmou(false);setNovo(null);setBusca('');setSecao('exercicios');}else aoFechar();}
-    catch(e){setErro(e.message);requestAnimationFrame(()=>focoErro.current?.focus());}finally{setSalvando(false);}
+    catch(e){setErro(mensagemComSuporte(e));requestAnimationFrame(()=>focoErro.current?.focus());}finally{setSalvando(false);}
   }
   const resumo=`${plural(form.itens.length,'exercício','exercícios')} · ${plural(form.medicamentos.length,'medicamento','medicamentos')}`;
   const versao=rotinaEdicao?Number(rotinaEdicao.versao||1)+((rotinaEdicao.exige_nova_versao||rotinaEdicao.tem_checkins)?1:0):1;

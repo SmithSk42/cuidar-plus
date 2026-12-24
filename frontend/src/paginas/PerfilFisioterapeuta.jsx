@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icone from '../componentes/IconeDashboard.jsx';
@@ -91,7 +92,7 @@ function TrocaEmail({ token, aoConfirmar }) {
       setAguardando(true);
       setAviso(r.mensagem);
     } catch (falha) {
-      setErro(falha.message);
+      setErro(mensagemComSuporte(falha));
     } finally {
       setSenha('');
       setEnviando(false);
@@ -227,7 +228,7 @@ export default function PerfilFisioterapeuta({ sessao, aoAtualizarUsuario, aoTro
         aoAtualizarUsuario?.(resposta.fisioterapeuta);
       })
       .catch(falha => {
-        if (ativo) definirErro(falha.message);
+        if (ativo) definirErro(mensagemComSuporte(falha));
       })
       .finally(() => {
         if (ativo) definirCarregando(false);
@@ -256,16 +257,16 @@ export default function PerfilFisioterapeuta({ sessao, aoAtualizarUsuario, aoTro
       definirRetorno({ alvo, texto: resultado.mensagem });
     } catch (falha) {
       if (gravado) definirDesatualizado(true);
-      definirRetorno({ alvo, erro: true, texto: gravado
+      definirRetorno({ alvo, erro: true, texto: mensagemComSuporte(falha, gravado
         ? 'Alteração salva. Não foi possível atualizar a tela. Recarregue a página antes de continuar.'
-        : falha.message });
+        : falha.message) });
     } finally {
       definirSalvando('');
     }
   }
   const ocupado = Boolean(salvando || desatualizado);
 
-  return <div className="perfil-profissional">
+  return <div className="perfil-profissional" data-papel="profissional">
     <header className="perfil-cabecalho">
       <Link to="/dashboard" className="perfil-voltar"><Icone nome="arrow_forward"/> Voltar ao painel</Link>
       <span className="perfil-marca"><Icone nome="person"/> Meu perfil</span>

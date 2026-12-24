@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import {telefoneContato} from '../servicos/telefoneContato.mjs';
 import LogoCuidar from '../componentes/LogoCuidar.jsx';
 import {useCallback,useEffect,useState} from 'react';
@@ -23,7 +24,7 @@ export default function Acompanhamento({sessao,aoSair}){
   },[]);
   useEffect(()=>{
     let ativo=true;
-    apiRequest('/api/pacientes',{token}).then(p=>{if(ativo)receberLista(p);}).catch(e=>{if(ativo)setErro(e.message);});
+    apiRequest('/api/pacientes',{token}).then(p=>{if(ativo)receberLista(p);}).catch(e=>{if(ativo)setErro(mensagemComSuporte(e));});
     return ()=>{ativo=false;};
   },[token,receberLista]);
   function escolher(id) {
@@ -35,9 +36,9 @@ export default function Acompanhamento({sessao,aoSair}){
     let ativo=true;
     Promise.all([apiRequest(`/api/pacientes/${escolhido}/acompanhamento`,{token}),apiRequest(`/api/rotinas?paciente_id=${escolhido}`,{token})])
       .then(([a,b])=>{if(ativo){setHistorico(a.checkins||[]);setRotinas(b.rotinas||[]);}})
-      .catch(e=>{if(ativo)setErro(e.message);});return()=>{ativo=false;};
+      .catch(e=>{if(ativo)setErro(mensagemComSuporte(e));});return()=>{ativo=false;};
   },[escolhido,token]);
-  async function executar(acao){setErro('');setMensagem('');setCarregando(true);try{await acao();}catch(e){setErro(e.message);}finally{setCarregando(false);}}
+  async function executar(acao){setErro('');setMensagem('');setCarregando(true);try{await acao();}catch(e){setErro(mensagemComSuporte(e));}finally{setCarregando(false);}}
   async function cadastrarPaciente(e){e.preventDefault();await executar(async()=>{
     for (const k of ['telefone','telefone_familiar']) {
       if (novoPaciente[k].trim() && !telefoneContato(novoPaciente[k])) throw new Error('Confira o telefone ' + (k === 'telefone' ? 'do paciente' : 'de emergência') + ', incluindo o DDD.');
@@ -47,8 +48,8 @@ export default function Acompanhamento({sessao,aoSair}){
   });}
   const paciente=pacientes.find(p=>p.id===escolhido);
   const atualizarCampo=(set,valor,chave)=>set(a=>({...a,[chave]:valor}));
-  async function rotinaSalva(id){setMensagem('Rotina criada. O acesso domiciliar pode ser gerenciado a qualquer momento.');try{const r=await enviar(`/api/rotinas?paciente_id=${id}`);setRotinas(r.rotinas||[]);}catch(e){setErro(e.message);}}
-  return <main className="ac-app">
+  async function rotinaSalva(id){setMensagem('Rotina criada. O acesso domiciliar pode ser gerenciado a qualquer momento.');try{const r=await enviar(`/api/rotinas?paciente_id=${id}`);setRotinas(r.rotinas||[]);}catch(e){setErro(mensagemComSuporte(e));}}
+  return <main className="ac-app" data-papel="profissional">
     <header className="ac-topo"><Link to="/dashboard" className="ac-marca" style={{textDecoration:"none"}}><LogoCuidar tamanho={36}/><b>Cuidar<span>+</span></b></Link><h1 className="ac-titulo-topo">Acompanhamento dos pacientes</h1><nav><Link to="/dashboard">Dashboard</Link><ConfirmacaoSaida aoSair={aoSair}>Sair</ConfirmacaoSaida></nav></header>
     <div className="ac-miolo">
     {erro&&<div role="alert" className="ac-erro">{erro}</div>}{mensagem&&<div role="status" className="ac-sucesso">{mensagem}</div>}
