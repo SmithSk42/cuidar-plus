@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {apiRequest} from '../servicos/api.js';
 import './acesso-domiciliar.css';
@@ -21,10 +22,10 @@ function AcessosDoPaciente({pacienteId,token,situacao:situacaoInicial}){
  const formatarData=v=>v?new Date(v).toLocaleString('pt-BR'):'—';
  const base=`/api/pacientes/${pacienteId}`;
  const carregar=useCallback(async()=>apiRequest(`${base}/convites`,{token}),[base,token]);
- useEffect(()=>{let ativo=true;carregar().then(d=>{if(ativo)setDados(d);}).catch(e=>{if(ativo)setErro(e.message);});return()=>{ativo=false;};},[carregar]);
+ useEffect(()=>{let ativo=true;carregar().then(d=>{if(ativo)setDados(d);}).catch(e=>{if(ativo)setErro(mensagemComSuporte(e));});return()=>{ativo=false;};},[carregar]);
  useAtualizacaoVisivel(async ativo=>{const d=await carregar();if(ativo())setDados(d);},!aberto&&!ocupado,60000,[pacienteId,token]);
  const campo=(k,v)=>setForm(f=>({...f,[k]:v}));
- async function executar(fn){setOcupado(true);setErro('');setAviso('');try{await fn();setDados(await carregar());}catch(e){setErro(e.message);}finally{setOcupado(false);}}
+ async function executar(fn){setOcupado(true);setErro('');setAviso('');try{await fn();setDados(await carregar());}catch(e){setErro(mensagemComSuporte(e));}finally{setOcupado(false);}}
  function fecharRecuperacao(){setRedefinir(null);setSenhaProf('');setErroRecuperacao('');}
  function abrirRecuperacao(v){if(ocupado||envioRecuperacao.current)return;setRedefinir(v.id);setSenhaProf('');setErroRecuperacao('');setAviso('');}
  async function autorizarRecuperacao(e,v){
@@ -36,7 +37,7 @@ function AcessosDoPaciente({pacienteId,token,situacao:situacaoInicial}){
    if(!r?.link&&!r?.mensagem)throw new Error('Não foi possível confirmar a recuperação.');
    fecharRecuperacao();
    setConfirmacao({email:v.email,link:r.link||'',copiado:false});
-  }catch(e){setErroRecuperacao(e.message);}
+  }catch(e){setErroRecuperacao(mensagemComSuporte(e));}
   finally{envioRecuperacao.current=false;setOcupado(false);}
  }
  async function copiarRecuperacao(){

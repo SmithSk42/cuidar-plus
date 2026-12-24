@@ -11,7 +11,7 @@ export default function LoginFisioterapeuta({ email, definirEmail, senha, defini
   const [mostrarSenha, definirMostrarSenha] = useState(false);
 
   return (
-    <main className="cp-login">
+    <main className="cp-login" data-papel="visitante">
       <section className="cp-login-apresentacao" aria-label="Apresentação do Cuidar+">
         <div className="cp-login-fundo" aria-hidden="true" />
         <div className="cp-login-topo">
@@ -52,7 +52,6 @@ export default function LoginFisioterapeuta({ email, definirEmail, senha, defini
           <div className="cp-login-ajuda"><Icone nome="info" /><span>O acesso é destinado a fisioterapeutas cadastrados. Solicite acesso à equipe responsável pelo Cuidar+.</span></div>
           <div className="cp-login-acesso-paciente"><span>Você é paciente ou cuidador?</span> <a href="/cuidado">Acessar acompanhamento domiciliar <Icone nome="arrow_forward" /></a></div>
         </div>
-        <footer className="cp-login-rodape">© {new Date().getFullYear()} Cuidar+ · Seus dados devem ser tratados com privacidade.</footer>
       </section>
     </main>
   );

@@ -9,6 +9,7 @@ import Dashboard from './paginas/Dashboard.jsx';
 import { CHAVE_TOKEN_DOMICILIAR } from './contextos/contexto-domiciliar.js';
 import { ProvedorSessaoDomiciliar } from './contextos/SessaoDomiciliar.jsx';
 import './index.css';
+import CentralSuporte from './suporte/CentralSuporte.jsx';
 
 // A rota inicial escolhe o portal; a autorização continua a cargo da API.
 function destinoInicial(){
@@ -24,7 +25,7 @@ function destinoInicial(){
 
 export function InicioAplicativo(){return <Navigate to={destinoInicial()} replace/>;}
 
-export function Aplicacao(){return <BrowserRouter><Routes>
+export function Aplicacao(){return <BrowserRouter><CentralSuporte><Routes>
   <Route path="/" element={<InicioAplicativo/>}/>
   <Route path="/cadastro-profissional" element={<CadastroProfissional/>}/>
   <Route path="/recuperar-senha" element={<RecuperarSenha/>}/>
@@ -39,7 +40,7 @@ export function Aplicacao(){return <BrowserRouter><Routes>
   <Route path="/familiar" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
   <Route path="/paciente" element={<ProvedorSessaoDomiciliar><PortalCuidador/></ProvedorSessaoDomiciliar>}/>
   <Route path="*" element={<Navigate to="/dashboard" replace/>}/>
-</Routes></BrowserRouter>;}
+</Routes></CentralSuporte></BrowserRouter>;}
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><Aplicacao/></React.StrictMode>);
 if('serviceWorker' in navigator && import.meta.env.PROD){

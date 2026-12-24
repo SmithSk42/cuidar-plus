@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import { useEffect, useState } from 'react';
 import Icone from '../componentes/IconeCuidador.jsx';
 import { apiRequest } from '../servicos/api.js';
@@ -21,7 +22,7 @@ export default function PerfilDomiciliar({ token, aoVoltar }) {
         if (ativo) definirDados(resposta);
       })
       .catch(falha => {
-        if (ativo) definirErro(falha.message);
+        if (ativo) definirErro(mensagemComSuporte(falha));
       })
       .finally(() => {
         if (ativo) definirCarregando(false);

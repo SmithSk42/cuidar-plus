@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from './suporte/relato.js';
 import {useCallback,useEffect,useState} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {apiRequest} from './servicos/api.js';
@@ -22,7 +23,7 @@ export default function PortalAutenticacao(){
       if(dados.usuario?.perfil!=='fisioterapeuta')throw new Error('Acesso profissional não autorizado.');
       const s={token:dados.token,usuario:dados.usuario};
       sessionStorage.setItem(CHAVE,JSON.stringify(s));definirSessao(s);definirSenha('');navigate('/dashboard',{replace:true});
-    }catch(e){definirErro(e.message);}finally{definirCarregando(false);}
+    }catch(e){definirErro(mensagemComSuporte(e));}finally{definirCarregando(false);}
   }
   function sair(){sessionStorage.removeItem(CHAVE);definirSessao(null);definirErro('');}
   const atualizarUsuario=useCallback(usuario=>{

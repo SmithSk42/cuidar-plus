@@ -1,0 +1,112 @@
+/* O rodapé participa do fluxo da página. Somente o atalho fica fixo. */
+.sup-rodape, .sup-painel, .sup-aba, .sup-falha {
+  --sup-verde:#00685f;
+  --sup-tinta:#102b3c;
+  --sup-borda:#d6e4e3;
+  --sup-sec:#49646e;
+  font-family:Inter,"Segoe UI",Arial,sans-serif;
+  line-height:1.5;
+  color:var(--sup-tinta);
+}
+.sup-rodape {
+  display:flex; flex-wrap:wrap; gap:3px 18px; justify-content:center; align-items:center;
+  text-align:center; border-top:1px solid var(--sup-borda); background:#fff;
+  font-size:12px; color:var(--sup-sec); padding:14px 24px;
+}
+.sup-rodape nav,.sup-acoes { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap }
+.sup-rodape button,.sup-link {
+  appearance:none; background:none; border:none; color:var(--sup-verde);
+  font-weight:650; padding:7px 2px; min-height:38px;
+}
+.sup-rodape button:hover,.sup-link:hover {text-decoration:underline}
+@media(min-width:761px){.cd-app ~ .sup-rodape {margin-left:256px}}
+.pc-portal-autenticado ~ .sup-rodape {padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+.sup-aba {
+  display:flex; align-items:center; gap:8px; position:fixed; top:50%; right:0;
+  transform:translateY(-50%); z-index:25; writing-mode:vertical-rl;
+  background:var(--sup-verde); color:white; border:1px solid #ffffff63;
+  box-shadow:0 3px 14px #07393829; border-radius:16px 0 0 16px;
+  font-weight:650; font-size:14px; padding:14px 8px; min-width:44px;
+}
+.sup-aba:hover, .sup-primario:hover {background:#00524b}
+.sup-aba:focus-visible,.sup-rodape button:focus-visible,.sup-painel :focus-visible,.sup-falha button:focus-visible,button.sup-relatar:focus-visible {
+  outline:3px solid #178b82; outline-offset:3px; box-shadow:0 0 0 4px white;
+}
+.sup-painel {
+  border:0; padding:0; margin:0 0 0 auto; position:fixed; inset:0;
+  width:min(100%,452px); max-width:100%; height:100vh; height:100dvh; max-height:100%;
+  background:white; box-shadow:-14px 0 50px #0b233429; font-size:15px;
+  overflow-y:auto; overscroll-behavior:contain;
+}
+.sup-painel::backdrop {background:#0a202c80}
+.sup-cabecalho {
+  display:flex; align-items:center; gap:13px; padding:calc(20px + env(safe-area-inset-top)) 24px 20px;
+  border-bottom:1px solid var(--sup-borda); background:#f1faf7; position:sticky; top:0; z-index:1;
+}
+.sup-cabecalho small {font-size:13px; font-weight:bold; color:var(--sup-verde)}
+.sup-painel h2,.sup-painel h3,.sup-painel p,.sup-painel dl,.sup-painel dd {margin:0}
+.sup-painel h2 {font-size:21px; line-height:1.25; letter-spacing:-.45px}
+.sup-painel h3 {font-size:19px; letter-spacing:-.35px}
+.sup-painel h3:focus {outline:none; box-shadow:none}
+.sup-painel h3 + p {margin-top:5px}
+.sup-painel p {color:var(--sup-sec)}
+.sup-simbolo,.sup-cabecalho button {
+  display:grid; place-items:center; border-radius:14px; width:44px; height:44px;
+  background:#d3f3eb; color:var(--sup-verde); flex-shrink:0;
+}
+.sup-cabecalho button {background:white; border:1px solid var(--sup-borda); margin-left:auto; font-size:25px}
+.sup-corpo {display:flex; flex-direction:column; gap:18px; padding:24px 26px calc(28px + env(safe-area-inset-bottom))}
+.sup-corpo label {display:block; font-size:14px; font-weight:700}
+.sup-painel select,.sup-painel textarea {
+  display:block; width:100%; margin-top:7px; border-radius:12px; border:1px solid #abc3c2;
+  background:white; color:var(--sup-tinta); font:400 16px/1.45 "Segoe UI",Arial,sans-serif;
+  padding:12px; resize:vertical;
+}
+.sup-painel textarea::placeholder { color:#5e717a }
+.sup-painel textarea[aria-invalid=true] {border-color:#aa3125}
+.sup-contador {text-align:right; color:var(--sup-sec); font-size:12px; margin-top:3px}
+#sup-erro {color:#a62c22; font-size:14px}
+.sup-painel .sup-aviso {background:#fff7e6; color:#704611; padding:13px 15px; border-radius:12px; font-size:14px}
+.sup-info,.sup-dados {border:1px solid var(--sup-borda); border-radius:14px; padding:15px; background:#f7fbfb}
+.sup-info .sup-check {display:flex; align-items:center; gap:9px; cursor:pointer}
+.sup-check input {accent-color:var(--sup-verde); width:19px; height:19px; margin:0}
+.sup-info p {font-size:13px; margin:8px 0 0 28px; overflow-wrap:anywhere}
+.sup-dados {display:grid; grid-template-columns:auto 1fr; gap:12px; font-size:14px}
+.sup-dados dd {text-align:right; overflow-wrap:anywhere; font-weight:650}
+.sup-painel .sup-previa {height:clamp(210px,38vh,420px); font-size:15px; background:#f5faf9}
+.sup-primario,.sup-secundario {
+  display:flex; justify-content:center; align-items:center; gap:9px; min-height:49px;
+  border-radius:13px; padding:11px 15px; background:var(--sup-verde); color:white;
+  border:1px solid transparent; text-decoration:none; font-size:15px; font-weight:700; text-align:center;
+}
+.sup-secundario {flex:1 1 auto; background:white; color:var(--sup-verde); border-color:#b8d6d2}
+.sup-secundario:hover,.sup-cabecalho button:hover {background:#e7f6f3}
+button.sup-relatar {
+  display:inline-block; width:auto; min-height:30px; padding:2px 5px; margin:0 2px;
+  color:inherit; background:transparent; border:0; font-size:inherit; font-weight:700;
+  text-decoration:underline; text-underline-offset:3px;
+}
+.sup-falha {max-width:500px; padding:32px 18px; margin:8vh auto; display:grid; gap:15px}
+@media(prefers-reduced-motion:no-preference) {
+  .sup-painel[open]{animation:sup-abrir .19s ease-out}
+  @keyframes sup-abrir {from {transform:translateX(70px);opacity:.35} to {transform:translateX(0);opacity:1}}
+}
+@media(max-width:1100px) {
+  .sup-aba {
+    writing-mode:horizontal-tb; transform:none; top:auto; bottom:calc(16px + env(safe-area-inset-bottom));
+    right:14px; width:48px; height:48px; border-radius:50%; padding:0; justify-content:center;
+  }
+  .sup-aba span {display:none}
+  .pc-portal-autenticado ~ .sup-aba {bottom:calc(90px + env(safe-area-inset-bottom))}
+  .sup-rodape {padding:16px 50px 16px 14px; flex-direction:column; font-size:12px}
+  .sup-rodape nav {gap:2px 10px}
+  .sup-rodape button {min-height:44px}
+  .sup-aba:focus-visible {outline-offset:1px}
+  .sup-aba {right:max(14px,env(safe-area-inset-right))}
+}
+@media(max-width:480px) {
+  .sup-corpo {padding:20px 18px calc(24px + env(safe-area-inset-bottom));gap:15px}
+  .sup-cabecalho {padding:calc(14px + env(safe-area-inset-top)) 16px 14px}
+  .sup-info p {margin-left:0}
+  .sup-painel h2 {font-size:19px}
+}

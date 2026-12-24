@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import InicioFamiliar from '../componentes/InicioFamiliar.jsx';
 import {formatarExercicio} from '../servicos/formatarExercicio.mjs';
 import LogoCuidar from '../componentes/LogoCuidar.jsx';
@@ -50,7 +51,7 @@ export default function PortalCuidador(){
   const [carregando,setCarregando]=useState(false),[iniciando,setIniciando]=useState(Boolean(sessao?.token)),[erro,setErro]=useState(null),[mensagem,setMensagem]=useState('');
 
   useEffect(()=>{const ler=()=>{const codigo=obterConvite();setConvite(codigo);if(codigo){setTelaAcesso('ativar');setErro(null);}};window.addEventListener('hashchange',ler);return()=>window.removeEventListener('hashchange',ler);},[]);
-  useEffect(()=>{if(!/^[a-f0-9]{64}$/i.test(convite))return;let ativo=true;apiRequest('/api/cuidado/convite-status',{method:'POST',body:{codigo_convite:convite}}).then(d=>{if(!ativo)return;setEstadoConvite({...d,codigo:convite});if(d.status==='Expirado'||d.status==='Revogado'){setErro({message:'Este convite não está mais válido. Peça à equipe um novo convite.'});}if(d.status==='Utilizado'){window.history.replaceState({},document.title,'/cuidado');setConvite('');setTelaAcesso('entrar');if(!sessao?.token&&d.modo==='Dispositivo')setErro({message:'Este convite já foi ativado. Se perdeu o acesso, peça à equipe um novo convite.'});}}).catch(e=>{if(ativo)setErro({message:e.message});});return()=>{ativo=false;};},[convite,sessao?.token]);
+  useEffect(()=>{if(!/^[a-f0-9]{64}$/i.test(convite))return;let ativo=true;apiRequest('/api/cuidado/convite-status',{method:'POST',body:{codigo_convite:convite}}).then(d=>{if(!ativo)return;setEstadoConvite({...d,codigo:convite});if(d.status==='Expirado'||d.status==='Revogado'){setErro({message:'Este convite não está mais válido. Peça à equipe um novo convite.'});}if(d.status==='Utilizado'){window.history.replaceState({},document.title,'/cuidado');setConvite('');setTelaAcesso('entrar');if(!sessao?.token&&d.modo==='Dispositivo')setErro({message:'Este convite já foi ativado. Se perdeu o acesso, peça à equipe um novo convite.'});}}).catch(e=>{if(ativo)setErro({message:mensagemComSuporte(e)});});return()=>{ativo=false;};},[convite,sessao?.token]);
   const carregar=useCallback(async(token,ativo=()=>true)=>{
     const [lista,dia]=await Promise.all([
       apiRequest('/api/cuidado/pacientes',{token}),apiRequest('/api/cuidado/meu-dia',{token})
@@ -69,7 +70,7 @@ export default function PortalCuidador(){
   useEffect(()=>{
     if(!sessao?.token){setFalhaCarga(false);setIniciando(false);setPacientes([]);setRotinas([]);setPacienteId(null);setHistorico(null);setHistoricoPaciente(null);setDescricaoOcorrencia('');setDorOcorrencia(null);setMedModal(null);setCorrecao(null);requisicaoHistorico.current++;return;}
     let ativo=true;
-    (async()=>{try{await carregar(sessao.token,()=>ativo);}catch(e){if(ativo){setFalhaCarga(true);if(e.status===401){encerrarSessao();}setErro({message:e.message,codigo:e.codigo});}}finally{if(ativo)setIniciando(false);}})();
+    (async()=>{try{await carregar(sessao.token,()=>ativo);}catch(e){if(ativo){setFalhaCarga(true);if(e.status===401){encerrarSessao();}setErro({message:mensagemComSuporte(e),codigo:e.codigo});}}finally{if(ativo)setIniciando(false);}})();
     return()=>{ativo=false;};
   },[sessao?.token,carregar,encerrarSessao]);
   useEffect(()=>{setHistorico(null);setHistoricoPaciente(null);setDescricaoOcorrencia('');setDorOcorrencia(null);setTipoOcorrencia('Dor');setMedModal(null);setCorrecao(null);setFormCorrecao(null);setIdentificacao(null);},[pacienteId]);
@@ -77,7 +78,7 @@ export default function PortalCuidador(){
   useEffect(()=>{
     if(!sessao?.token||!pacienteId||tela!=='historico'||!podeConsultarHistorico)return;
     let ativo=true;
-    carregarHistorico(sessao.token,pacienteId).catch(e=>{if(ativo)setErro({message:e.message,codigo:e.codigo});});
+    carregarHistorico(sessao.token,pacienteId).catch(e=>{if(ativo)setErro({message:mensagemComSuporte(e),codigo:e.codigo});});
     const pedido = requisicaoHistorico.current;
     return()=>{ativo=false; if(pedido === requisicaoHistorico.current) requisicaoHistorico.current = pedido+1;};
   },[sessao?.token,pacienteId,tela,carregarHistorico,podeConsultarHistorico]);
@@ -107,7 +108,7 @@ export default function PortalCuidador(){
 
   async function executar(tarefa,apos){setErro(null);setMensagem('');setCarregando(true);try{await tarefa();if(apos)setMensagem(apos);}catch(e){
     if(e.status===401 && sessao?.token){encerrarSessao();setTela('inicio');}
-    setErro({message:e.message,codigo:e.codigo});
+    setErro({message:mensagemComSuporte(e),codigo:e.codigo});
   }finally{setCarregando(false);}}
   function guardarSessao(d){limparRascunhos();setPacientes([]);setRotinas([]);setPacienteId(null);iniciarSessao(d);setSenha('');setIniciando(true);setTela('inicio');}
   function sair(){limparRascunhos();try{sessionStorage.removeItem(CHAVE_NAVEGACAO);}catch{/* armazenamento indisponível */}encerrarSessao();setIniciando(false);setFalhaCarga(false);setPacientes([]);setPacienteId(null);setRotinas([]);setHistorico(null);setEmail('');setSenha('');setTelaAcesso('entrar');setTela('inicio');setMensagem('');setErro(null);}
@@ -119,7 +120,7 @@ export default function PortalCuidador(){
   async function conferirDia(){const dia=await apiRequest('/api/cuidado/meu-dia',{token:sessao.token});if(dia.data!==dataDia){await atualizar();setMedModal(null);throw new Error('O dia mudou. Confira as atividades de hoje antes de registrar.');}return dia;}
   const [identificacao,setIdentificacao]=useState(null);
   function solicitarAutor(tarefa){setIdentificacao({tarefa,nome:'',telefone:'',confirmacao:'',opcoes:null,escolha:''});}
-  async function confirmarAutor(e){e.preventDefault();const atual=identificacao;if(atual.opcoes===null){try{const r=await apiRequest('/api/cuidado/identificacoes/consultar',{token:sessao.token,method:'POST',body:{paciente_id:pacienteId,telefone:atual.telefone}});setIdentificacao(v=>v===atual?{...v,opcoes:r.cuidadores,escolha:r.cuidadores.length===1?String(r.cuidadores[0].id):r.cuidadores.length?'':'novo'}:v);}catch(e){setIdentificacao(v=>v===atual?{...v,erro:e.message}:v);}return;}if(!atual.escolha)return;setIdentificacao(null);atual.tarefa({autor_nome:atual.nome,autor_telefone:atual.telefone,confirmacao_telefone:atual.confirmacao,cuidador_id:atual.escolha==='novo'?null:Number(atual.escolha)});}
+  async function confirmarAutor(e){e.preventDefault();const atual=identificacao;if(atual.opcoes===null){try{const r=await apiRequest('/api/cuidado/identificacoes/consultar',{token:sessao.token,method:'POST',body:{paciente_id:pacienteId,telefone:atual.telefone}});setIdentificacao(v=>v===atual?{...v,opcoes:r.cuidadores,escolha:r.cuidadores.length===1?String(r.cuidadores[0].id):r.cuidadores.length?'':'novo'}:v);}catch(e){setIdentificacao(v=>v===atual?{...v,erro:mensagemComSuporte(e)}:v);}return;}if(!atual.escolha)return;setIdentificacao(null);atual.tarefa({autor_nome:atual.nome,autor_telefone:atual.telefone,confirmacao_telefone:atual.confirmacao,cuidador_id:atual.escolha==='novo'?null:Number(atual.escolha)});}
 
   async function registrarMedicamento(autor){
     if(!medModal)return;
@@ -174,16 +175,16 @@ export default function PortalCuidador(){
     ].sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
   },[historico,historicoPaciente,pacienteId,podeVerHistorico]);
 
-  if(estadoSessao==='verificando'||estadoSessao==='erro')return <div className="pc-app pc-login"><header className="pc-topo"><div className="pc-marca"><LogoCuidar tamanho={36}/><strong>Cuidar<span>+</span></strong></div></header><main className="pc-miolo"><section className="pc-card pc-login-card"><h1>Restaurando seu acesso</h1>{estadoSessao==='erro'?<><div role="alert" className="pc-erro">{erroRestauracao}</div><button className="pc-botao-principal" onClick={tentarNovamente}>Tentar novamente</button><button className="pc-botao-secundario" onClick={sair}>Entrar com outra conta</button></>:<p role="status">Verificando sua sessão...</p>}</section></main></div>;
+  if(estadoSessao==='verificando'||estadoSessao==='erro')return <div className="pc-app pc-login" data-tela={telaAcesso} data-papel="Visitante"><header className="pc-topo"><div className="pc-marca"><LogoCuidar tamanho={36}/><strong>Cuidar<span>+</span></strong></div></header><main className="pc-miolo"><section className="pc-card pc-login-card"><h1>Restaurando seu acesso</h1>{estadoSessao==='erro'?<><div role="alert" className="pc-erro">{erroRestauracao}</div><button className="pc-botao-principal" onClick={tentarNovamente}>Tentar novamente</button><button className="pc-botao-secundario" onClick={sair}>Entrar com outra conta</button></>:<p role="status">Verificando sua sessão...</p>}</section></main></div>;
 
-  if(!sessao?.usuario)return <div className="pc-app pc-login"><header className="pc-topo"><Link to="/cuidado" className="pc-marca"><LogoCuidar tamanho={36}/><strong>Cuidar<span>+</span></strong></Link></header><main className="pc-miolo"><section className="pc-card pc-login-card"><span className="pc-eyebrow">PACIENTES E CUIDADORES</span><h1>{telaAcesso==='ativar'?'Ative seu acesso':'Que bom ter você aqui!'}</h1><p>Entre para acompanhar as atividades e registrar os cuidados do dia.</p>{convite&&estadoConvite?.papel&&<p>Tipo de acesso: {estadoConvite.papel}</p>}{telaAcesso==='ativar'
+  if(!sessao?.usuario)return <div className="pc-app pc-login" data-tela={telaAcesso} data-papel="Visitante"><header className="pc-topo"><Link to="/cuidado" className="pc-marca"><LogoCuidar tamanho={36}/><strong>Cuidar<span>+</span></strong></Link></header><main className="pc-miolo"><section className="pc-card pc-login-card"><span className="pc-eyebrow">PACIENTES E CUIDADORES</span><h1>{telaAcesso==='ativar'?'Ative seu acesso':'Que bom ter você aqui!'}</h1><p>Entre para acompanhar as atividades e registrar os cuidados do dia.</p>{convite&&estadoConvite?.papel&&<p>Tipo de acesso: {estadoConvite.papel}</p>}{telaAcesso==='ativar'
     ? (estadoConvite?.codigo===convite&&estadoConvite?.modo==='Dispositivo')&&estadoConvite.status==='Pendente'?<form className="pc-form" onSubmit={ativar}><p>Use seu celular pessoal. Você poderá voltar a este portal sem digitar senha.</p><button className="pc-botao-principal" disabled={carregando}>Autorizar este celular</button>{erro&&<p className="pc-erro" role="alert">{erro.message}</p>}<button className="pc-link" type="button" onClick={()=>setTelaAcesso('entrar')}>Já tenho acesso</button></form>:<Ativacao codigo={convite} aoAlterarCodigo={setConvite} senha={senha} aoAlterarSenha={setSenha}
         aoEnviar={ativar} carregando={carregando} erro={erro} aoIrParaLogin={()=>{if(erro?.codigo==='CONVITE_UTILIZADO'){setConvite('');window.history.replaceState({},document.title,'/cuidado');}setErro(null);setSenha('');setTelaAcesso('entrar');}} />
     : <LoginDomiciliar email={email} aoAlterarEmail={setEmail} senha={senha} aoAlterarSenha={setSenha}
         aoEnviar={entrar} carregando={carregando} erro={erro} aoIrParaAtivacao={()=>{setErro(null);setTelaAcesso('ativar');}} />}
     <Link to="/recuperar-senha?perfil=domiciliar" className="pc-link">Esqueci minha senha</Link><p className="pc-nota">Se perdeu o acesso simplificado, peça um novo convite à equipe.</p><p className="pc-nota">O acesso é autorizado pela equipe de fisioterapia. Cuidadores utilizam a conta compartilhada do paciente.</p><Link to="/dashboard" className="pc-link">Sou fisioterapeuta</Link></section></main></div>;
 
-  return <div className="pc-app pc-portal-autenticado"><header className="pc-topo"><button type="button" onClick={()=>abrirTela('inicio')} className="pc-marca" aria-label="Voltar ao início"><LogoCuidar tamanho={36}/><strong>Cuidar<span>+</span></strong></button><div className="pc-topo-acoes"><button type="button" className={`pc-icone-botao ${tela==='perfil'?'selecionado':''}`} aria-label="Abrir meu perfil" title="Meu perfil" onClick={()=>abrirTela('perfil')}><Icone nome="person"/></button>{podeRegistrar&&tela!=='perfil'&&<button type="button" className="pc-relato-atalho" disabled={!podeRegistrar} onClick={()=>abrirTela('ocorrencia')}><Icone nome="report"/> Relatar</button>}<button className="pc-icone-botao" aria-label="Sair do portal" disabled={carregando} type="button" onClick={()=>{if(window.confirm(sessao.usuario?.modo==='Dispositivo'?'Sair deste celular? Você precisará de um novo convite para entrar novamente.':'Deseja sair do Cuidar+?'))sair();}}><Icone nome="logout"/></button></div></header>
+  return <div className="pc-app pc-portal-autenticado" data-tela={tela} data-papel={paciente?.papel || "Domiciliar"}><header className="pc-topo"><button type="button" onClick={()=>abrirTela('inicio')} className="pc-marca" aria-label="Voltar ao início"><LogoCuidar tamanho={36}/><strong>Cuidar<span>+</span></strong></button><div className="pc-topo-acoes"><button type="button" className={`pc-icone-botao ${tela==='perfil'?'selecionado':''}`} aria-label="Abrir meu perfil" title="Meu perfil" onClick={()=>abrirTela('perfil')}><Icone nome="person"/></button>{podeRegistrar&&tela!=='perfil'&&<button type="button" className="pc-relato-atalho" disabled={!podeRegistrar} onClick={()=>abrirTela('ocorrencia')}><Icone nome="report"/> Relatar</button>}<button className="pc-icone-botao" aria-label="Sair do portal" disabled={carregando} type="button" onClick={()=>{if(window.confirm(sessao.usuario?.modo==='Dispositivo'?'Sair deste celular? Você precisará de um novo convite para entrar novamente.':'Deseja sair do Cuidar+?'))sair();}}><Icone nome="logout"/></button></div></header>
     <main className="pc-miolo">
       {iniciando&&<div className="pc-estado" role="status">Carregando informações…</div>}
       {erro&&<div className="pc-erro" role="alert"><Icone nome="error"/>{erro.message}</div>}

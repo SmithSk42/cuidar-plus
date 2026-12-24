@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import LivroFrequencia from '../componentes/LivroFrequencia.jsx';
 import PainelDor from '../componentes/PainelDor.jsx';
 import {formatarExercicio} from '../servicos/formatarExercicio.mjs';
@@ -117,7 +118,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
       if (!encontrados.length) setCarregando(false);
       setPacienteId(anterior => encontrados.some(p => Number(p.id) === Number(anterior))
         ? anterior : (encontrados[0]?.id ?? null));
-    }).catch(e => { if (ativo) { setErro(e.message); setCarregando(false); } });
+    }).catch(e => { if (ativo) { setErro(mensagemComSuporte(e)); setCarregando(false); } });
     return () => { ativo = false; };
   }, [token]);
 
@@ -138,7 +139,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
     if (!pacienteId) return;
     let ativo = true;
     consultar(pacienteId).then(resposta => { if (ativo) aplicarDados(resposta); })
-      .catch(e => { if (ativo) setErro(e.message); })
+      .catch(e => { if (ativo) setErro(mensagemComSuporte(e)); })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [pacienteId, pacientesProntos, consultar, aplicarDados]);
@@ -184,8 +185,8 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
       }));
       setEdicaoOcorrencia(null);
       setAviso(status==='Em_Analise'?'Análise registrada. O alerta continua pendente.':'Ocorrência encerrada. O alerta vinculado saiu das notificações.');
-      try{await recarregar(pacienteId);}catch{setErro('Andamento salvo, mas não foi possível atualizar os dados. Tente atualizar a página.');}
-    }catch(e){setErroOcorrencia(e.message);}finally{setProcessandoOcorrencia(null);}
+      try{await recarregar(pacienteId);}catch(e){setErro(mensagemComSuporte(e,'Andamento salvo, mas não foi possível atualizar os dados. Tente atualizar a página.'));}
+    }catch(e){setErroOcorrencia(mensagemComSuporte(e));}finally{setProcessandoOcorrencia(null);}
   }
 
   function abrirCiclo(r,acao){setErroCiclo('');setCiclo({id:r.id,revisao:Number(r.revisao),titulo:r.titulo,acao,motivo:'',observacoes:''});}
@@ -196,8 +197,8 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
       const resposta=await apiRequest(`/api/rotinas/${ciclo.id}/status`,{token,method:'PATCH',body:ciclo});
       setDados(d=>d&&({...d,rotinas:d.rotinas.map(r=>r.id===ciclo.id?{...r,...resposta,motivo_interrupcao:ciclo.motivo,observacoes_interrupcao:ciclo.observacoes}:r)}));
       setCiclo(null);setAviso('Situação da rotina atualizada. Histórico preservado.');
-      try{await recarregar(pacienteId,()=>true,ciclo.id);}catch{setErro('Alteração salva. Atualize a página para conferir os dados.');}
-    }catch(e){setErroCiclo(e.message);}finally{setSalvandoCiclo(false);}
+      try{await recarregar(pacienteId,()=>true,ciclo.id);}catch(e){setErro(mensagemComSuporte(e,'Alteração salva. Atualize a página para conferir os dados.'));}
+    }catch(e){setErroCiclo(mensagemComSuporte(e));}finally{setSalvandoCiclo(false);}
   }
   const paciente = dados?.paciente;
   const rotina = useMemo(() => dados?.rotinas?.find(r => Number(r.id) === Number(rotinaId)) || null, [dados, rotinaId]);
@@ -207,7 +208,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
   const whatsapp = telefoneWhatsApp(paciente?.telefone_familiar);
   const semInformacao = !carregando && !dados;
 
-  return <div className="acli-app">
+  return <div className="acli-app" data-papel="profissional">
     <header className="acli-topo">
       <Link to="/dashboard" className="acli-logo" aria-label="Cuidar+ - Dashboard"><LogoCuidar tamanho={36}/>Cuidar<span>+</span></Link>
       <div className="acli-topo-direita"><span className="acli-descricao">Acompanhamento clínico domiciliar</span><span className="acli-avatar-prof">{iniciais(sessao.usuario?.nome)}</span><div className="acli-profissional"><b>{sessao.usuario?.nome}</b><small>Fisioterapeuta</small></div><ConfirmacaoSaida aoSair={aoSair} className="acli-sair">Sair</ConfirmacaoSaida></div>
@@ -320,7 +321,7 @@ export default function AcompanhamentoClinico({ sessao, aoSair }) {
       onSalvo={async(id,novoId)=>{
         if(Number(id)===Number(pacienteId)){
           try{await recarregar(id,()=>true,novoId);setAviso('Rotina salva. Confira a vigência da nova programação.');}
-          catch(e){setErro(e.message);}
+          catch(e){setErro(mensagemComSuporte(e));}
         }
       }}/>
   </div>;

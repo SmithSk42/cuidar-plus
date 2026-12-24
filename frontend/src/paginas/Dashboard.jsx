@@ -1,3 +1,4 @@
+import { mensagemComSuporte } from '../suporte/relato.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useAtualizacaoVisivel } from '../servicos/useAtualizacaoVisivel.js';
 import { obterDashboard } from '../servicos/dashboard.js';
@@ -61,7 +62,7 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
   useEffect(()=>{
     if(visualizacao || !sessao?.token) return;
     let valido=true;
-    obterDashboard(sessao.token,periodo).then(res=>{if(valido){setDados({...vazio,...res});setUltimaAtualizacao(new Date());}}).catch(e=>{if(valido)setErro(e.message);}).finally(()=>{if(valido)setCarregando(false);});
+    obterDashboard(sessao.token,periodo).then(res=>{if(valido){setDados({...vazio,...res});setUltimaAtualizacao(new Date());}}).catch(e=>{if(valido)setErro(mensagemComSuporte(e));}).finally(()=>{if(valido)setCarregando(false);});
     return ()=>{valido=false;};
   },[periodo,sessao?.token,visualizacao,atualizacao]);
   useAtualizacaoVisivel(async ativo=>{try{const d=await obterDashboard(sessao.token,periodo);if(ativo()){setDados({...vazio,...d});setErro('');setUltimaAtualizacao(new Date());}}catch{if(ativo())setErro('Atualização indisponível. Os dados anteriores podem estar desatualizados.');}},!visualizacao&&Boolean(sessao?.token),30000,[sessao?.token,periodo,atualizacao]);
@@ -83,7 +84,7 @@ export default function Dashboard({sessao=null, aoSair=null, visualizacao=false}
   }
   function abrirPaciente(id) { if(!visualizacao)navigate(`/acompanhamento-clinico?paciente_id=${id}`); }
   function abrirAlertas() { document.getElementById('cd-alertas-urgentes')?.scrollIntoView({block:'start',behavior:'auto'}); }
-  return <div className="cd-app">
+  return <div className="cd-app" data-papel={visualizacao ? 'visitante-demo' : 'profissional'}>
     <MenuLateral aberto={menuAberto} aoFechar={()=>setMenuAberto(false)} usuario={sessao?.usuario||{nome:dados.nomeProfissional||'Fisioterapeuta'}} aoSair={aoSair} alertasUrgentes={dados.alertasUrgentes} visualizacao={visualizacao}/>
     <div className="cd-conteudo">
       <header className="cd-cabecalho">
