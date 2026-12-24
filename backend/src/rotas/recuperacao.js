@@ -14,7 +14,23 @@ const senhaValida=s=>typeof s==='string'&&s.length>=12&&Buffer.byteLength(s)<=72
 const origem=()=>{const u=new URL(process.env.ORIGEM_PUBLICA_FRONTEND||process.env.ORIGEM_FRONTEND?.split(',')[0]||'http://localhost:5173');if(!['https:','http:'].includes(u.protocol)|| (process.env.NODE_ENV==='production'&&u.protocol!=='https:'))throw Error('Origem inválida');return u.origin;};
 async function emitir(p,id,ator=null,paciente=null,email=null){const token=randomBytes(32).toString('hex');const base=origem();const c=await banco.getConnection();try{await c.beginTransaction();const [[u]]=await c.execute(`SELECT id,email,ativo,versao_sessao FROM ${tabela(p)} WHERE id=? FOR UPDATE`,[id]);if(!u?.ativo||(email&&u.email!==email))throw Error('Conta indisponível');await c.execute('UPDATE recuperacoes_senha SET usado_em=NOW() WHERE perfil=? AND usuario_id=? AND usado_em IS NULL',[p,id]);await c.execute('INSERT INTO recuperacoes_senha(perfil,usuario_id,token_hash,expira_em,versao_sessao,profissional_id,paciente_id) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL 30 MINUTE),?,?,?)',[p,id,hash(token),u.versao_sessao,ator,paciente]);await c.commit();return `${base}/recuperar-senha#token=${token}`;}catch(e){await c.rollback();throw e;}finally{c.release();}}
 async function enviar(email,link){const nodemailer=require('nodemailer');const transport=nodemailer.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:process.env.SMTP_SECURE==='true',requireTLS:true,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});await transport.sendMail({from:process.env.SMTP_FROM,to:email,subject:'Redefinição de senha — Cuidar+',text:`Redefina sua senha: ${link}\nVálido por 30 minutos, uso único. Se não solicitou, ignore.`,html:`<h1 style="color:#00665e">Cuidar+</h1><h2>Redefina sua senha</h2><p><a href="${link}">Redefinir minha senha</a></p><p>Válido por 30 minutos. Se não solicitou, ignore.</p>`});}
-router.post('/solicitar',limite,async(req,res,next)=>{const {perfil}=req.body||{},email=emailValido(req.body?.email);if(!perfilValido(perfil)||!email)return res.status(400).json({erro:'Dados inválidos.'});try{const [[u]]=await banco.execute(`SELECT id,email FROM ${tabela(perfil)} WHERE email=? AND ativo=TRUE ${perfil==='domiciliar'?"AND modo='Conta' AND equipe_paciente_id IS NULL":''}`,[email]);if(u){try{await enviar(u.email,await emitir(perfil,u.id,null,null,u.email));}catch{console.error('Falha no envio de recuperação.');}}res.json({mensagem:'Se a conta estiver habilitada, você receberá um link de recuperação.'});}catch(e){next(e);}});
+function registrarFalhaEnvio(erro){
+ const codigo=typeof erro?.code==='string'&&/^[A-Z0-9_]{1,40}$/.test(erro.code)?erro.code:'DESCONHECIDO';
+ const codigoSmtp=Number.isInteger(erro?.responseCode)&&erro.responseCode>=100&&erro.responseCode<=599?erro.responseCode:undefined;
+ console.error('Falha no envio de recuperação.',{codigo,codigoSmtp});
+}
+router.post('/solicitar',limite,async(req,res,next)=>{
+ const {perfil}=req.body||{},email=emailValido(req.body?.email);
+ if(!perfilValido(perfil)||!email)return res.status(400).json({erro:'Dados inválidos.'});
+ try{
+  const [[u]]=await banco.execute(`SELECT id,email FROM ${tabela(perfil)} WHERE email=? AND ativo=TRUE ${perfil==='domiciliar'?"AND modo='Conta' AND equipe_paciente_id IS NULL":''}`,[email]);
+  if(u){
+   try{await enviar(u.email,await emitir(perfil,u.id,null,null,u.email));}
+   catch(erro){registrarFalhaEnvio(erro);}
+  }
+  res.json({mensagem:'Se a conta estiver habilitada, você receberá um link de recuperação.'});
+ }catch(e){next(e);}
+});
 router.post('/redefinir',limite,async(req,res,next)=>{const {token,senha}=req.body||{};if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)||!senhaValida(senha))return res.status(400).json({erro:'Token ou senha inválidos. Use pelo menos 12 caracteres e até 72 bytes.'});let c;try{c=await banco.getConnection();await c.beginTransaction();// Mesma ordem de bloqueio de emitir(): conta primeiro, depois token.
 const [[referencia]]=await c.execute('SELECT perfil,usuario_id FROM recuperacoes_senha WHERE token_hash=? AND usado_em IS NULL AND expira_em>NOW()',[hash(token)]);
 if(!referencia){await c.rollback();return res.status(400).json({erro:'Link inválido ou expirado.'});}
